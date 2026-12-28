@@ -29,4 +29,4 @@ npm run prisma:migrate
 npm run dev
 ```
 
-La base de datos Compose es solo para desarrollo local, escucha en `127.0.0.1` y usa autenticación `trust`; no reutilices esa configuración en producción. La web queda en `http://localhost:5173` y la API en `http://localhost:3001`.
+La base de datos Compose es solo para desarrollo local, escucha en `127.0.0.1:5433` por defecto (`POSTGRES_HOST_PORT`) y usa autenticación `trust`; no reutilices esa configuración en producción. La web queda en `http://localhost:5173` y la API en `http://localhost:3001`.

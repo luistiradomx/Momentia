@@ -6,6 +6,7 @@ La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN` y `NODE_ENV`. La web usa el 
 | --- | --- | --- | --- |
 | `NODE_ENV` | Sí | No | `development`, `test` o `production`. |
 | `PORT` | Sí | No | Puerto HTTP de Express. |
+| `POSTGRES_HOST_PORT` | No | No | Puerto local expuesto por Compose en `127.0.0.1`; predeterminado `5433`. PostgreSQL sigue escuchando en `5432` dentro del contenedor. |
 | `API_TRUST_PROXY_HOPS` | No | No | Número de proxies confiables delante de Express para obtener la IP cliente de forma correcta; predeterminado `0`. Configura solo la cantidad real de saltos, nunca un booleano de confianza global. |
 | `APP_ORIGIN` | Sí | No | Origen público de la app; validar para CORS y enlaces de invitación. |
 | `DATABASE_URL` | Sí | Sí en producción | Conexión PostgreSQL usada por la aplicación. En `.env.example` solo apunta al PostgreSQL local de Compose, que está limitado a loopback y usa autenticación `trust`; esa configuración no es apta para producción. |
@@ -27,4 +28,4 @@ Para cargas desde el navegador, configura el bucket privado para aceptar solicit
 
 ## Desarrollo local
 
-`.env.example` contiene solo configuración local sin contraseña. `.env` está ignorado por Git. En Compose la base local escucha solo en `127.0.0.1` y usa autenticación `trust` para evitar guardar una contraseña de desarrollo; esta opción solo es apropiada para el contenedor local aislado. Producción debe usar autenticación y transporte seguro con una URL inyectada por el gestor de secretos. No copiar secretos de producción a desarrollo ni incluir credenciales en scripts, fixtures o capturas.
+`.env.example` contiene solo configuración local sin contraseña. `.env` está ignorado por Git. En Compose la base local escucha solo en `127.0.0.1:5433` por defecto, configurable con `POSTGRES_HOST_PORT`, y usa autenticación `trust` para evitar guardar una contraseña de desarrollo; esta opción solo es apropiada para el contenedor local aislado. Producción debe usar autenticación y transporte seguro con una URL inyectada por el gestor de secretos. No copiar secretos de producción a desarrollo ni incluir credenciales en scripts, fixtures o capturas.
