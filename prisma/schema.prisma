@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EventPrivacy {
+  INVITE_ONLY
+  GALLERY_LINK
+}
+
+enum PhotoStatus {
+  RESERVED
+  READY
+  FAILED
+  DELETED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  displayName  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  events       Event[]
+  sessions     Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Event {
+  id               String       @id @default(cuid())
+  ownerId          String
+  owner            User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name             String
+  eventDate        DateTime     @db.Date
+  privacy          EventPrivacy @default(INVITE_ONLY)
+  galleryTokenHash String?      @unique
+  coverPhotoId     String?      @unique
+  coverPhoto       Photo?       @relation("EventCover", fields: [coverPhotoId], references: [id], onDelete: SetNull)
+  guests           Guest[]
+  photos           Photo[]      @relation("EventPhotos")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  deletedAt        DateTime?
+
+  @@index([ownerId, createdAt])
+}
+
+model Guest {
+  id                  String       @id @default(cuid())
+  eventId             String
+  event               Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  displayName         String
+  email               String?
+  reservedPhotoCount  Int          @default(0)
+  acceptedPhotoCount  Int          @default(0)
+  createdAt           DateTime     @default(now())
+  revokedAt           DateTime?
+  inviteLinks         InviteLink[]
+  photos              Photo[]
+
+  @@unique([eventId, email])
+  @@index([eventId])
+}
+
+model InviteLink {
+  id        String    @id @default(cuid())
+  guestId   String
+  guest     Guest     @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  sessions  GuestSession[]
+}
+
+model GuestSession {
+  id           String     @id @default(cuid())
+  inviteLinkId String
+  inviteLink   InviteLink @relation(fields: [inviteLinkId], references: [id], onDelete: Cascade)
+  tokenHash    String     @unique
+  createdAt    DateTime   @default(now())
+  expiresAt    DateTime
+
+  @@index([inviteLinkId, expiresAt])
+  @@index([expiresAt])
+}
+
+model Photo {
+  id           String      @id @default(cuid())
+  eventId      String
+  event        Event       @relation("EventPhotos", fields: [eventId], references: [id], onDelete: Cascade)
+  guestId      String
+  guest        Guest       @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  objectKey    String      @unique
+  originalName String
+  contentType  String
+  sizeBytes    Int
+  width        Int?
+  height       Int?
+  status       PhotoStatus @default(RESERVED)
+  createdAt    DateTime    @default(now())
+  reservationExpiresAt DateTime @default(now())
+  uploadedAt   DateTime?
+  hiddenAt     DateTime?
+  deletedAt    DateTime?
+  coverFor     Event?      @relation("EventCover")
+
+  @@index([eventId, status, createdAt])
+  @@index([eventId, status, hiddenAt, uploadedAt])
+  @@index([guestId, status])
+}

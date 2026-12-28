@@ -1,0 +1,104 @@
+# Plan de implementación
+
+Plan incremental derivado de [la arquitectura](ARCHITECTURE.md) y [el roadmap](../ROADMAP.md). Se avanza por entregas pequeñas, manteniendo `main` fuera de las ramas de trabajo.
+
+## Orden y estado
+
+### P0 — Base de proyecto · completada
+
+- [x] Crear workspaces npm para `apps/api` y `apps/web` con scripts comunes.
+- [x] Agregar configuración segura de variables locales y `.gitignore`.
+- [x] Preparar PostgreSQL local con Docker Compose, solo accesible por loopback.
+- [x] Crear API Express/TypeScript con `/api/health` y verificación de conexión a DB.
+- [x] Crear shell React/Vite/Tailwind adaptable a móvil y proxy de API.
+- [x] Definir el esquema Prisma inicial para organizadores, eventos, invitados, enlaces y fotos.
+- [x] Arrancar PostgreSQL local y confirmar que el contenedor queda saludable.
+- [x] Instalar dependencias con lockfile y compilar los workspaces API y web.
+- [x] Generar el cliente Prisma y aplicar la migración inicial con la restricción de cuota en PostgreSQL.
+
+**Resultado de P0:** cliente Prisma generado, dos migraciones aplicadas, PostgreSQL local saludable y compilación de API/web aprobada. La prueba de ejecución de los flujos queda pendiente dentro de P1.
+
+### P1 — Autenticación y gestión de eventos · en curso
+
+Decisión inicial: contraseña con `scrypt`, sesión opaca almacenada como hash en PostgreSQL y cookie `HttpOnly`, `SameSite=Lax` y `Secure` en producción. La recuperación por correo se pospone hasta elegir proveedor.
+
+- [x] Implementar registro, login, logout y consulta de sesión actual.
+- [x] Proteger rutas y limitar intentos en endpoints de autenticación.
+- [x] Implementar CRUD de eventos con nombre, fecha y privacidad; la portada se añadirá cuando existan cargas de fotos.
+- [x] Aislar consultas por `ownerId`.
+- [ ] Implementar y ejecutar pruebas de autenticación, aislamiento entre organizadores y persistencia.
+- [ ] Verificar el flujo principal en ejecución local.
+
+**Entrega:** organizador administra sus eventos desde móvil y no puede consultar eventos ajenos.
+
+### P2 — Invitados y acceso por QR · en curso
+
+Decisión inicial: los enlaces no expiran automáticamente y se pueden revocar o rotar desde el evento; la sesión de invitado dura 12 horas y se renueva al volver a abrir el enlace. El organizador ve el token/QR al crearlo o rotarlo, y la base conserva solo el hash.
+
+- [x] Generar tokens por invitado/evento y persistir solo su hash.
+- [x] Crear, listar, rotar y revocar invitaciones solo para el evento dueño.
+- [x] Generar QR individuales y canjear el token por una sesión privada de invitado.
+- [ ] Verificar enlaces inválidos/revocados y aislamiento de sesiones entre eventos.
+
+**Entrega:** enlace/QR abre el evento autorizado y no permite suplantar a otro invitado.
+
+### P3 — Carga con cuota concurrente y R2 · implementación inicial
+
+Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archivos por solicitud, URL PUT de 5 minutos y reserva de 15 minutos. El tamaño se puede ajustar por entorno; el límite de 30 es fijo.
+
+- [x] Documentar e integrar configuración R2 opcional, sin credenciales en el repositorio.
+- [x] Reservar cuota atómicamente antes de firmar URLs para R2.
+- [x] Confirmar objetos inspeccionando tamaño, MIME y firma; transición idempotente a aceptada.
+- [x] Cancelar reservas y liberar automáticamente las expiradas con limpieza de objetos.
+- [ ] Probar solicitudes paralelas en PostgreSQL: total pendiente + aceptado nunca mayor a 30.
+- [ ] Verificar firma, carga y borrado contra bucket R2 de prueba.
+- [x] Conectar selección y carga por tandas desde la interfaz móvil.
+
+**Entrega:** cada invitado puede cargar hasta 30 fotos, incluso con solicitudes simultáneas.
+
+### P4 — Galería privada y UX móvil · implementación inicial
+
+- [x] Listar fotos READY con cursor y límite por invitado y propietario.
+- [x] Emitir URLs GET firmadas cortas; no devolver claves de objeto.
+- [x] Habilitar lectura con enlace cuando la privacidad sea `GALLERY_LINK`; guardar solo el hash y permitir rotación/revocación por el dueño.
+- [x] Mostrar galería adaptable a móvil con estado vacío y carga de páginas adicionales.
+- [ ] Revisar acceso cruzado, enlace inválido/revocado, expiración de URLs y viewports móviles.
+- [ ] Conectar R2 real y comprobar navegación/carga en navegador.
+
+**Entrega:** invitados ven y suben fotos solo según la privacidad del evento.
+
+### P5 — Administración y exportación · implementación inicial
+
+- [x] Permitir al organizador elegir una foto `READY` de su evento como portada.
+- [x] Ocultar y restaurar fotos; las fotos ocultas dejan de aparecer a invitados y enlaces de lectura.
+- [x] Borrar fotos del álbum, eliminar su objeto de R2 y devolver una unidad a la cuota del invitado.
+- [x] Exportar el álbum visible como ZIP64 transmitido desde R2 a través de la API; solo el directorio ZIP usa un temporal privado y efímero.
+- [x] Limitar exportación al propietario, evitar caché y seleccionar las fotos listas al comienzo de la solicitud.
+- [ ] Verificar portada, moderación, eliminación/cuota y autorización cruzada con PostgreSQL y R2 de prueba.
+- [ ] Verificar ZIP64 con un cliente de archivo y descarga de un álbum grande.
+
+**Decisión de exportación:** ZIP64 sin compresión, con fotos transmitidas por streaming autenticado. Solo el directorio ZIP se guarda temporalmente con permisos privados; se borra al terminar o fallar la respuesta. La descarga no genera un enlace independiente: depende de la sesión vigente del propietario y solo vive durante la respuesta; se envía `Cache-Control: private, no-store`. La selección inicial queda limitada a fotos listas y visibles al comenzar la solicitud; si almacenamiento falla después de iniciar la transmisión, la descarga se interrumpe y se puede repetir.
+
+**Entrega:** el organizador administra y descarga el álbum visible de su evento. Las verificaciones funcionales y de R2 quedan pendientes.
+
+### P6 — Preparación de producción · endurecimiento inicial
+
+- [x] Aplicar límites por IP a registro/login, invitaciones, cargas, galerías y exportaciones.
+- [x] Agregar cabeceras de seguridad, respuestas API sin caché y configuración explícita de saltos de proxy confiables.
+- [x] Limpiar sesiones vencidas periódicamente y documentar sesiones, logs y permisos mínimos de R2.
+- [x] Definir el comportamiento de retención conservador: archivar oculta el evento; no existe purga automática hasta aprobar el plazo.
+- [ ] Cambiar la tienda de límites en memoria por una compartida si se despliega más de una réplica.
+- [ ] Configurar R2 real, copias de seguridad/restauración y monitoreo del entorno de despliegue.
+- [ ] Ejecutar aceptación funcional, accesibilidad y prueba de carga concurrente de `docs/TESTING.md`.
+
+**Entrega:** endurecimiento base codificado y operación inicial documentada en [OPERATIONS.md](OPERATIONS.md); faltan validaciones de infraestructura antes de producción.
+
+## Decisiones que bloquean fases
+
+- **Antes de P1:** proveedor de email y política de recuperación de cuenta.
+- **Antes de P2:** duración/expiración de invitaciones y semántica final de privacidad.
+- **Antes de P3:** tamaño/tipos máximos y duración de URLs firmadas. **P5:** se adoptó la propuesta de que borrar correctamente una foto elimina su objeto y libera su unidad de cuota.
+- **P4:** semántica inicial fijada: `INVITE_ONLY` es organizador/invitados activos; `GALLERY_LINK` permite lectura de solo lectura a quien tenga el enlace revocable, pero subir siempre requiere invitación individual. **P6:** los eventos archivados se conservan sin purga automática hasta definir un período de retención.
+- **P5:** formato ZIP64, transmisión en streaming, sin enlace temporal reutilizable ni archivo exportado persistente; el borrado correcto libera una unidad de cuota.
+
+Las decisiones que no bloquean el esqueleto técnico se pueden cerrar al llegar a su fase; no se agregan credenciales al repositorio.

@@ -1,0 +1,54 @@
+# Operación y endurecimiento
+
+Guía inicial para desarrollo y despliegues de Momentia. Los pasos marcados como pendientes requieren infraestructura real y aún no se consideran verificados.
+
+## Límites de solicitudes
+
+La API aplica límites por IP en memoria por proceso:
+
+| Flujo | Límite inicial |
+| --- | --- |
+| Registro e inicio de sesión | 10 en 15 minutos |
+| Canje de invitación por sesión de invitado | 20 en 15 minutos |
+| Crear, editar o archivar eventos | 30 en 15 minutos |
+| Crear, rotar o revocar invitaciones | 40 en 15 minutos |
+| Crear o revocar enlaces de galería | 20 en 15 minutos |
+| Solicitar reservas de carga | 30 en 15 minutos |
+| Confirmar o cancelar reservas | 120 en 15 minutos |
+| Moderar, cambiar portada o borrar fotos | 60 en 15 minutos |
+| Leer galerías de invitado, propietario o con enlace | 120 en 15 minutos |
+| Exportar un álbum | 5 por hora |
+
+Los contadores usan el `request.ip` que Express calcula. Si hay un proxy inverso, configurar `API_TRUST_PROXY_HOPS` con el número exacto de saltos controlados. No establecer `trust proxy` como `true`. La tienda en memoria se reinicia al reiniciar la API y no coordina varias réplicas; antes de escalar horizontalmente debe sustituirse por una tienda compartida y ajustar los umbrales según métricas.
+
+Las respuestas API llevan `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`. En producción se agrega HSTS. Los errores al cliente usan códigos estables; los logs actuales registran mensajes operativos y tipo de error, nunca tokens ni credenciales.
+
+## Sesiones y enlaces
+
+- Sesión de organizador: 14 días; cookie `HttpOnly`, `SameSite=Lax`, `Secure` en producción.
+- Sesión de invitado: hasta 12 horas y nunca más que la expiración de su invitación.
+- Un proceso periódico elimina sesiones vencidas cada hora; las reservas de carga vencidas se barren cada minuto.
+- Las invitaciones no caducan automáticamente en esta versión; el organizador puede revocarlas o rotarlas.
+- Las URLs firmadas de R2 duran hasta 15 minutos según configuración; el valor predeterminado es 5 minutos.
+
+## Retención y eliminación
+
+Archivar un evento lo oculta de la lista y bloquea nuevos accesos, pero conserva el evento y sus fotos. No existe purga automática de eventos archivados: se retendrán hasta que se defina una política de eliminación permanente y su período. Esta decisión evita borrar álbumes sin una regla aprobada. El borrado individual de fotos sí es inmediato: requiere que R2 confirme la eliminación, cambia el estado en PostgreSQL y devuelve una unidad de cuota.
+
+Antes de habilitar la purga de eventos, definir un plazo de retención, el aviso a organizadores, la política de recuperación y la eliminación coordinada de objetos R2 y filas de PostgreSQL. Una copia de seguridad no debe restaurarse de forma pública ni fuera de un entorno aislado.
+
+## PostgreSQL y R2
+
+- Restringir el acceso de red de PostgreSQL al servicio de la API y mantener copias cifradas y periódicas fuera del entorno de ejecución.
+- Ensayar restauraciones de PostgreSQL y de objetos R2 en un entorno de prueba; conservar claves compatibles con la restauración en el gestor de secretos.
+- La credencial R2 de la API debe estar limitada al bucket del proyecto y a lectura/escritura de objetos necesarios para `GetObject`, `HeadObject`, `PutObject` y `DeleteObject`. No necesita permisos de administración de cuenta ni acceso a otros buckets.
+- Mantener el bucket privado. Configurar CORS solo para el origen real de la app, método `PUT` y `Content-Type`.
+- Rotar claves R2 reemplazando primero el secreto desplegado y verificar las operaciones antes de revocar la clave anterior.
+
+## Pendiente antes de producción
+
+- Sustituir los límites en memoria si se ejecuta más de una réplica.
+- Elegir y probar el período de retención para eventos archivados y una tarea de purga idempotente.
+- Configurar credenciales R2 en el gestor de secretos, CORS del bucket, backups y restauración.
+- Ejecutar los criterios de `TESTING.md`, incluida la autorización cruzada y la descarga ZIP64 grande, contra PostgreSQL y R2 de prueba.
+- Ajustar límites y revisar alertas después de medir uso real, manteniendo logs sin datos personales innecesarios.
