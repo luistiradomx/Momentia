@@ -40,9 +40,9 @@ function inputError(response: import("express").Response, issues: z.ZodIssue[]) 
   });
 }
 
-export function createEventsRouter(prisma: PrismaClient): Router {
+export function createEventsRouter(prisma: PrismaClient, rateLimitNamespace = "momentia"): Router {
   const router = Router();
-  const eventMutationLimiter = createRateLimiter(30, 15 * 60 * 1000);
+  const eventMutationLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:event-mutations`, 30, 15 * 60 * 1000);
   router.use(requireOrganizer(prisma));
 
   router.get("/", async (_request, response) => {

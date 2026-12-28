@@ -6,9 +6,9 @@ import { createRateLimiter } from "../lib/rate-limit.js";
 import type { PhotoUploadConfig } from "../lib/photo-upload-config.js";
 import { requireOrganizer } from "../middleware/require-organizer.js";
 
-export function createGalleryLinkRouter(prisma: PrismaClient, appOrigin: string): Router {
+export function createGalleryLinkRouter(prisma: PrismaClient, appOrigin: string, rateLimitNamespace = "momentia"): Router {
   const router = Router();
-  const galleryLinkMutationLimiter = createRateLimiter(20, 15 * 60 * 1000);
+  const galleryLinkMutationLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:gallery-link-mutations`, 20, 15 * 60 * 1000);
   router.use(requireOrganizer(prisma));
 
   router.post("/:eventId/gallery-link", galleryLinkMutationLimiter, async (request, response) => {
@@ -42,9 +42,9 @@ export function createGalleryLinkRouter(prisma: PrismaClient, appOrigin: string)
   return router;
 }
 
-export function createPublicGalleryRouter(prisma: PrismaClient, config: PhotoUploadConfig | null): Router {
+export function createPublicGalleryRouter(prisma: PrismaClient, config: PhotoUploadConfig | null, rateLimitNamespace = "momentia"): Router {
   const router = Router();
-  const publicGalleryLimiter = createRateLimiter(120, 15 * 60 * 1000);
+  const publicGalleryLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:public-gallery`, 120, 15 * 60 * 1000);
 
   router.get("/:token/photos", publicGalleryLimiter, async (request, response) => {
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });

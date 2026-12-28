@@ -15,9 +15,9 @@ import { requireGuest } from "../middleware/require-guest.js";
 
 const exchangeSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 
-export function createGuestRouter(prisma: PrismaClient, secureCookies: boolean): Router {
+export function createGuestRouter(prisma: PrismaClient, secureCookies: boolean, rateLimitNamespace = "momentia"): Router {
   const router = Router();
-  const inviteExchangeLimiter = createRateLimiter(20, 15 * 60 * 1000, "TOO_MANY_ATTEMPTS");
+  const inviteExchangeLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:guest-session-exchange`, 20, 15 * 60 * 1000, "TOO_MANY_ATTEMPTS");
 
   router.post("/session", inviteExchangeLimiter, async (request, response) => {
     const parsed = exchangeSchema.safeParse(request.body);

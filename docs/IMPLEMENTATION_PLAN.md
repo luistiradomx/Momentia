@@ -16,17 +16,19 @@ Plan incremental derivado de [la arquitectura](ARCHITECTURE.md) y [el roadmap](.
 - [x] Instalar dependencias con lockfile y compilar los workspaces API y web.
 - [x] Generar el cliente Prisma y aplicar la migración inicial con la restricción de cuota en PostgreSQL.
 
-**Resultado de P0:** cliente Prisma generado, dos migraciones aplicadas, PostgreSQL local saludable y compilación de API/web aprobada. La prueba de ejecución de los flujos queda pendiente dentro de P1.
+**Resultado de P0:** cliente Prisma generado, PostgreSQL local y migraciones aplicadas. La compilación de API/web y la suite de aceptación de API pasan en el entorno local.
 
 ### P1 — Autenticación y gestión de eventos · en curso
 
-Decisión inicial: contraseña con `scrypt`, sesión opaca almacenada como hash en PostgreSQL y cookie `HttpOnly`, `SameSite=Lax` y `Secure` en producción. La recuperación por correo se pospone hasta elegir proveedor.
+Decisión inicial: contraseña con `scrypt`, sesión opaca almacenada como hash en PostgreSQL y cookie `HttpOnly`, `SameSite=Lax` y `Secure` en producción. La recuperación usa Resend; los tokens de uso único se almacenan como hash y vencen en una hora.
 
 - [x] Implementar registro, login, logout y consulta de sesión actual.
 - [x] Proteger rutas y limitar intentos en endpoints de autenticación.
 - [x] Implementar CRUD de eventos con nombre, fecha y privacidad; la portada se añadirá cuando existan cargas de fotos.
 - [x] Aislar consultas por `ownerId`.
-- [ ] Implementar y ejecutar pruebas de autenticación, aislamiento entre organizadores y persistencia.
+- [x] Implementar y ejecutar pruebas de autenticación, aislamiento entre organizadores y persistencia.
+- [x] Implementar recuperación de contraseña mediante Resend con token hasheado de un solo uso.
+- [ ] Configurar `RESEND_API_KEY` y `RESEND_FROM_EMAIL` para comprobar entrega real.
 - [ ] Verificar el flujo principal en ejecución local.
 
 **Entrega:** organizador administra sus eventos desde móvil y no puede consultar eventos ajenos.
@@ -38,7 +40,7 @@ Decisión inicial: los enlaces no expiran automáticamente y se pueden revocar o
 - [x] Generar tokens por invitado/evento y persistir solo su hash.
 - [x] Crear, listar, rotar y revocar invitaciones solo para el evento dueño.
 - [x] Generar QR individuales y canjear el token por una sesión privada de invitado.
-- [ ] Verificar enlaces inválidos/revocados y aislamiento de sesiones entre eventos.
+- [x] Verificar enlaces inválidos/revocados y aislamiento de sesiones entre eventos.
 
 **Entrega:** enlace/QR abre el evento autorizado y no permite suplantar a otro invitado.
 
@@ -50,9 +52,10 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 - [x] Reservar cuota atómicamente antes de firmar URLs para R2.
 - [x] Confirmar objetos inspeccionando tamaño, MIME y firma; transición idempotente a aceptada.
 - [x] Cancelar reservas y liberar automáticamente las expiradas con limpieza de objetos.
-- [ ] Probar solicitudes paralelas en PostgreSQL: total pendiente + aceptado nunca mayor a 30.
+- [x] Probar solicitudes paralelas en PostgreSQL: total pendiente + aceptado nunca mayor a 30.
 - [ ] Verificar firma, carga y borrado contra bucket R2 de prueba.
 - [x] Conectar selección y carga por tandas desde la interfaz móvil.
+- [x] Agregar captura desde la cámara trasera del teléfono con carga automática al tomar la foto.
 
 **Entrega:** cada invitado puede cargar hasta 30 fotos, incluso con solicitudes simultáneas.
 
@@ -62,7 +65,8 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 - [x] Emitir URLs GET firmadas cortas; no devolver claves de objeto.
 - [x] Habilitar lectura con enlace cuando la privacidad sea `GALLERY_LINK`; guardar solo el hash y permitir rotación/revocación por el dueño.
 - [x] Mostrar galería adaptable a móvil con estado vacío y carga de páginas adicionales.
-- [ ] Revisar acceso cruzado, enlace inválido/revocado, expiración de URLs y viewports móviles.
+- [x] Revisar acceso cruzado y enlaces de galería inválidos/revocados con la suite API.
+- [ ] Verificar expiración de URLs con R2 y revisar el flujo en viewports móviles.
 - [ ] Conectar R2 real y comprobar navegación/carga en navegador.
 
 **Entrega:** invitados ven y suben fotos solo según la privacidad del evento.
@@ -74,7 +78,7 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 - [x] Borrar fotos del álbum, eliminar su objeto de R2 y devolver una unidad a la cuota del invitado.
 - [x] Exportar el álbum visible como ZIP64 transmitido desde R2 a través de la API; solo el directorio ZIP usa un temporal privado y efímero.
 - [x] Limitar exportación al propietario, evitar caché y seleccionar las fotos listas al comienzo de la solicitud.
-- [ ] Verificar portada, moderación, eliminación/cuota y autorización cruzada con PostgreSQL y R2 de prueba.
+- [x] Verificar portada, moderación, eliminación/cuota y autorización cruzada con PostgreSQL y almacenamiento simulado.
 - [ ] Verificar ZIP64 con un cliente de archivo y descarga de un álbum grande.
 
 **Decisión de exportación:** ZIP64 sin compresión, con fotos transmitidas por streaming autenticado. Solo el directorio ZIP se guarda temporalmente con permisos privados; se borra al terminar o fallar la respuesta. La descarga no genera un enlace independiente: depende de la sesión vigente del propietario y solo vive durante la respuesta; se envía `Cache-Control: private, no-store`. La selección inicial queda limitada a fotos listas y visibles al comenzar la solicitud; si almacenamiento falla después de iniciar la transmisión, la descarga se interrumpe y se puede repetir.
@@ -87,7 +91,7 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 - [x] Agregar cabeceras de seguridad, respuestas API sin caché y configuración explícita de saltos de proxy confiables.
 - [x] Limpiar sesiones vencidas periódicamente y documentar sesiones, logs y permisos mínimos de R2.
 - [x] Definir el comportamiento de retención conservador: archivar oculta el evento; no existe purga automática hasta aprobar el plazo.
-- [ ] Cambiar la tienda de límites en memoria por una compartida si se despliega más de una réplica.
+- [x] Guardar contadores de límites por IP en PostgreSQL para que las réplicas compartan el estado.
 - [ ] Configurar R2 real, copias de seguridad/restauración y monitoreo del entorno de despliegue.
 - [ ] Ejecutar aceptación funcional, accesibilidad y prueba de carga concurrente de `docs/TESTING.md`.
 
@@ -95,7 +99,7 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 
 ## Decisiones que bloquean fases
 
-- **Antes de P1:** proveedor de email y política de recuperación de cuenta.
+- **P1:** proveedor de email decidido: Resend. La entrega real necesita una clave y remitente verificado en `.env` local o en un gestor de secretos.
 - **Antes de P2:** duración/expiración de invitaciones y semántica final de privacidad.
 - **Antes de P3:** tamaño/tipos máximos y duración de URLs firmadas. **P5:** se adoptó la propuesta de que borrar correctamente una foto elimina su objeto y libera su unidad de cuota.
 - **P4:** semántica inicial fijada: `INVITE_ONLY` es organizador/invitados activos; `GALLERY_LINK` permite lectura de solo lectura a quien tenga el enlace revocable, pero subir siempre requiere invitación individual. **P6:** los eventos archivados se conservan sin purga automática hasta definir un período de retención.

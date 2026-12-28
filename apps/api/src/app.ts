@@ -8,6 +8,7 @@ import { createPhotoRouter } from "./routes/photos.js";
 import { createEventPhotoRouter } from "./routes/event-photos.js";
 import { createGalleryLinkRouter, createPublicGalleryRouter } from "./routes/gallery.js";
 import type { PhotoUploadConfig } from "./lib/photo-upload-config.js";
+import type { PasswordRecoveryMailer } from "./lib/password-recovery.js";
 
 export function createApp(
   prisma: PrismaClient,
@@ -15,6 +16,8 @@ export function createApp(
   secureCookies: boolean,
   uploadConfig: PhotoUploadConfig | null = null,
   trustProxyHops = 0,
+  passwordRecoveryMailer: PasswordRecoveryMailer | null = null,
+  rateLimitNamespace = "momentia",
 ) {
   const app = express();
 
@@ -24,7 +27,7 @@ export function createApp(
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("X-Frame-Options", "DENY");
     response.setHeader("Referrer-Policy", "no-referrer");
-    response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    response.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=()");
     if (secureCookies) response.setHeader("Strict-Transport-Security", "max-age=31536000");
     next();
   });
@@ -42,14 +45,14 @@ export function createApp(
     next();
   });
 
-  app.use("/api/auth", createAuthRouter(prisma, secureCookies));
-  app.use("/api/events", createEventsRouter(prisma));
-  app.use("/api/events", createInviteRouter(prisma, appOrigin));
-  app.use("/api/events", createEventPhotoRouter(prisma, uploadConfig));
-  app.use("/api/events", createGalleryLinkRouter(prisma, appOrigin));
-  app.use("/api/guest", createGuestRouter(prisma, secureCookies));
-  app.use("/api/guest/photos", createPhotoRouter(prisma, uploadConfig));
-  app.use("/api/gallery", createPublicGalleryRouter(prisma, uploadConfig));
+  app.use("/api/auth", createAuthRouter(prisma, secureCookies, appOrigin, passwordRecoveryMailer, rateLimitNamespace));
+  app.use("/api/events", createEventsRouter(prisma, rateLimitNamespace));
+  app.use("/api/events", createInviteRouter(prisma, appOrigin, rateLimitNamespace));
+  app.use("/api/events", createEventPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
+  app.use("/api/events", createGalleryLinkRouter(prisma, appOrigin, rateLimitNamespace));
+  app.use("/api/guest", createGuestRouter(prisma, secureCookies, rateLimitNamespace));
+  app.use("/api/guest/photos", createPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
+  app.use("/api/gallery", createPublicGalleryRouter(prisma, uploadConfig, rateLimitNamespace));
 
   app.get("/api/health", async (_request, response) => {
     try {

@@ -10,6 +10,8 @@ La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN` y `NODE_ENV`. La web usa el 
 | `API_TRUST_PROXY_HOPS` | No | No | Número de proxies confiables delante de Express para obtener la IP cliente de forma correcta; predeterminado `0`. Configura solo la cantidad real de saltos, nunca un booleano de confianza global. |
 | `APP_ORIGIN` | Sí | No | Origen público de la app; validar para CORS y enlaces de invitación. |
 | `DATABASE_URL` | Sí | Sí en producción | Conexión PostgreSQL usada por la aplicación. En `.env.example` solo apunta al PostgreSQL local de Compose, que está limitado a loopback y usa autenticación `trust`; esa configuración no es apta para producción. |
+| `RESEND_API_KEY` | Para recuperación por correo | Sí | Clave de Resend. Solo en `.env` local o en el gestor de secretos; nunca en Git. |
+| `RESEND_FROM_EMAIL` | Para recuperación por correo | No | Remitente verificado en Resend, por ejemplo `Momentia <no-reply@tu-dominio>`; se configura junto con `RESEND_API_KEY`. |
 | `R2_ACCOUNT_ID` | Para habilitar R2 | No | Identificador de cuenta Cloudflare. Si se omite `R2_ENDPOINT`, permite formar el endpoint S3 compatible. |
 | `R2_BUCKET_NAME` | Para habilitar R2 | No | Nombre del bucket privado de fotos. |
 | `R2_ACCESS_KEY_ID` | Para habilitar R2 | Sí | Identificador de credencial de servicio R2 con permisos mínimos sobre el bucket. |
@@ -28,4 +30,4 @@ Para cargas desde el navegador, configura el bucket privado para aceptar solicit
 
 ## Desarrollo local
 
-`.env.example` contiene solo configuración local sin contraseña. `.env` está ignorado por Git. En Compose la base local escucha solo en `127.0.0.1:5433` por defecto, configurable con `POSTGRES_HOST_PORT`, y usa autenticación `trust` para evitar guardar una contraseña de desarrollo; esta opción solo es apropiada para el contenedor local aislado. Producción debe usar autenticación y transporte seguro con una URL inyectada por el gestor de secretos. No copiar secretos de producción a desarrollo ni incluir credenciales en scripts, fixtures o capturas.
+`.env.example` contiene solo configuración local sin contraseña ni credenciales de Resend/R2. `.env` está ignorado por Git. En Compose la base local escucha solo en `127.0.0.1:5433` por defecto, configurable con `POSTGRES_HOST_PORT`, y usa autenticación `trust` para evitar guardar una contraseña de desarrollo; esta opción solo es apropiada para el contenedor local aislado. La recuperación de contraseña queda deshabilitada hasta configurar ambos valores de Resend y verificar el dominio remitente. Producción debe usar autenticación y transporte seguro con URLs y credenciales inyectadas por el gestor de secretos. No copiar secretos de producción a desarrollo ni incluir credenciales en scripts, fixtures o capturas.

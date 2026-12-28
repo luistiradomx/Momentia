@@ -1,13 +1,15 @@
 # Pruebas y criterios de aceptación
 
-Estas pruebas son el plan para las fases de implementación; todavía no hay una suite automatizada ejecutable en el repositorio. Se deben usar cuentas y archivos ficticios, base de datos de prueba y un bucket R2 de prueba o un doble compatible. No usar datos ni credenciales de producción.
+La suite API ejecutable usa cuentas ficticias, PostgreSQL local y un doble de almacenamiento compatible con R2. No necesita credenciales reales de Resend ni R2. No usar datos ni credenciales de producción.
+
+Desde la raíz, con PostgreSQL local arriba y `DATABASE_URL` definido en `.env`, ejecuta `npm test`. La suite levanta una API en un puerto efímero, crea usuarios con correos aleatorios `example.test`, ejecuta los flujos y elimina sus usuarios al terminar.
 
 ## Capas de prueba
 
 - **Unitarias:** validación de datos, políticas de privacidad, autorización de propietario/invitado, caducidad y revocación de invitaciones, estados de carga y cálculo de cuota.
 - **Integración API + PostgreSQL:** rutas Express, restricciones y transacciones Prisma, aislamiento entre organizadores/eventos y acceso usando invitaciones válidas e inválidas.
-- **Integración de almacenamiento:** doble de R2 o bucket de prueba para comprobar firma, objeto inexistente, metadatos/tamaño incorrectos, borrado y caducidad. No simular como aprobado un acceso de R2 que no se ejecutó.
-- **Cuota concurrente:** para un invitado con espacios restantes, reservar más fotos simultáneas que su saldo y comprobar en PostgreSQL que reservas más aceptadas nunca superan 30.
+- **Integración de almacenamiento:** la suite usa un doble de R2 para comprobar firma incorrecta, borrado y streaming ZIP64. La carga firmada, CORS, acceso real y vencimiento de URLs siguen pendientes de un bucket de prueba.
+- **Cuota concurrente:** la suite manda cuatro reservas simultáneas de 10 fotos para un invitado y confirma que PostgreSQL acepta 30, rechaza la cuarta y conserva los contadores dentro del límite.
 - **E2E móvil:** crear evento, abrir QR/enlace de invitado, seleccionar y subir fotos, navegar galería privada y administrar/descargar álbum desde móvil.
 - **Calidad:** formato/lint, comprobación TypeScript, migraciones Prisma y build de frontend/backend cuando existan scripts de proyecto.
 
@@ -22,7 +24,7 @@ Estas pruebas son el plan para las fases de implementación; todavía no hay una
 7. Solo los usuarios autorizados acceden a la galería según la privacidad del evento. Las URLs de lectura caducan y una clave de objeto no concede acceso por sí misma.
 8. El organizador puede seleccionar portada, ocultar/restaurar y borrar fotos de un evento propio; borrar libera la cuota una vez. Un organizador distinto recibe rechazo y no obtiene objetos ni metadatos.
 9. La exportación ZIP64 incluye solo fotos listas y visibles, puede descargarse con sesión del propietario, no se sirve a otro organizador y no se cachea ni publica en R2.
-10. El flujo principal es usable en viewport móvil, admite selección múltiple y muestra progreso, éxito y error de carga de forma clara.
+10. El flujo principal es usable en viewport móvil, permite abrir la cámara trasera y cargar automáticamente la foto tomada, además de selección múltiple con progreso, éxito y error.
 11. Los secretos y credenciales no aparecen en repositorio, respuestas API ni logs; el bucket y los objetos no son de acceso público.
 
-Antes de publicar cada fase, enlazar los criterios aplicables con pruebas concretas y registrar las pruebas ejecutadas y su resultado. No considerar aprobada una capa que quedó sin ejecutar.
+La suite actual cubre registro y login, eventos múltiples y aislamiento, invitaciones inválidas/rotadas/revocadas, enlaces de galería, contador compartido de rate limit, cuota concurrente, validación de firma, galería, moderación, portada, borrado y cuota, exportación ZIP64 y recuperación de contraseña con un mailer simulado. No considera aprobados R2 real, entrega real de correo, pruebas E2E de cámara en dispositivos, accesibilidad ni restauración/operación de producción.

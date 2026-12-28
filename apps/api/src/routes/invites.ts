@@ -55,9 +55,9 @@ async function createInvite(
   return { token, inviteId: link.id };
 }
 
-export function createInviteRouter(prisma: PrismaClient, appOrigin: string): Router {
+export function createInviteRouter(prisma: PrismaClient, appOrigin: string, rateLimitNamespace = "momentia"): Router {
   const router = Router();
-  const inviteMutationLimiter = createRateLimiter(40, 15 * 60 * 1000);
+  const inviteMutationLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:invite-mutations`, 40, 15 * 60 * 1000);
   router.use(requireOrganizer(prisma));
 
   router.get("/:eventId/invites", async (request, response) => {

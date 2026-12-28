@@ -4,7 +4,7 @@ Guía inicial para desarrollo y despliegues de Momentia. Los pasos marcados como
 
 ## Límites de solicitudes
 
-La API aplica límites por IP en memoria por proceso:
+La API aplica límites por IP con contadores compartidos en PostgreSQL:
 
 | Flujo | Límite inicial |
 | --- | --- |
@@ -19,7 +19,7 @@ La API aplica límites por IP en memoria por proceso:
 | Leer galerías de invitado, propietario o con enlace | 120 en 15 minutos |
 | Exportar un álbum | 5 por hora |
 
-Los contadores usan el `request.ip` que Express calcula. Si hay un proxy inverso, configurar `API_TRUST_PROXY_HOPS` con el número exacto de saltos controlados. No establecer `trust proxy` como `true`. La tienda en memoria se reinicia al reiniciar la API y no coordina varias réplicas; antes de escalar horizontalmente debe sustituirse por una tienda compartida y ajustar los umbrales según métricas.
+Los contadores guardan un hash del bucket y la IP normalizada; no almacenan la IP directamente. Si hay un proxy inverso, configurar `API_TRUST_PROXY_HOPS` con el número exacto de saltos controlados. No establecer `trust proxy` como `true`. Los contadores vencidos se limpian cada hora y las réplicas comparten el estado mediante PostgreSQL.
 
 Las respuestas API llevan `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`. En producción se agrega HSTS. Los errores al cliente usan códigos estables; los logs actuales registran mensajes operativos y tipo de error, nunca tokens ni credenciales.
 
@@ -47,7 +47,6 @@ Antes de habilitar la purga de eventos, definir un plazo de retención, el aviso
 
 ## Pendiente antes de producción
 
-- Sustituir los límites en memoria si se ejecuta más de una réplica.
 - Elegir y probar el período de retención para eventos archivados y una tarea de purga idempotente.
 - Configurar credenciales R2 en el gestor de secretos, CORS del bucket, backups y restauración.
 - Ejecutar los criterios de `TESTING.md`, incluida la autorización cruzada y la descarga ZIP64 grande, contra PostgreSQL y R2 de prueba.

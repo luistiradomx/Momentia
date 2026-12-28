@@ -6,6 +6,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
+    "test": "tsx --test tests/acceptance.test.ts",
     "prisma:generate": "node ./prisma-cli.mjs generate --schema prisma/schema.prisma",
     "prisma:migrate": "node ./prisma-cli.mjs migrate dev --schema prisma/schema.prisma"
   },

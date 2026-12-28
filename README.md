@@ -4,7 +4,7 @@ Plataforma web para crear álbumes fotográficos colaborativos de eventos.
 
 ## Estado
 
-P1 incorpora registro/login de organizadores y gestión de eventos; P2, invitaciones individuales revocables, QR y sesión privada; P3, reservas de cuota y carga de fotos; P4, galería privada paginada y enlaces de solo lectura; P5, moderación, portada, borrado y descarga ZIP64 autenticada; P6, endurecimiento inicial y guía operativa. P1–P6 aún requieren verificación funcional y la integración de R2 necesita un bucket de prueba. La arquitectura, el modelo de datos, las fases de trabajo, las variables de entorno, operación y criterios de aceptación están documentados.
+P1 incorpora cuentas de organizador, eventos y recuperación por Resend; P2, invitaciones individuales revocables, QR y sesión privada; P3, reservas de cuota concurrentes y captura desde cámara móvil; P4, galería privada paginada y enlaces de solo lectura; P5, moderación, portada, borrado y descarga ZIP64 autenticada; P6, rate limits compartidos en PostgreSQL y guía operativa. La suite `npm test` valida API y lógica de almacenamiento simulado; R2 real y las pruebas E2E en dispositivos requieren configuración externa.
 
 - [Arquitectura y modelo de datos](docs/ARCHITECTURE.md)
 - [Fases y entregas](ROADMAP.md)

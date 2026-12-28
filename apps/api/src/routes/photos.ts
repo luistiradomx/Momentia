@@ -37,11 +37,11 @@ function isMissingObject(error: unknown): boolean {
   return candidate.$metadata?.httpStatusCode === 404 || candidate.name === "NotFound" || candidate.name === "NoSuchKey";
 }
 
-export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfig | null): Router {
+export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfig | null, rateLimitNamespace = "momentia"): Router {
   const router = Router();
-  const galleryLimiter = createRateLimiter(120, 15 * 60 * 1000);
-  const uploadLimiter = createRateLimiter(30, 15 * 60 * 1000);
-  const reservationLimiter = createRateLimiter(120, 15 * 60 * 1000);
+  const galleryLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:guest-gallery`, 120, 15 * 60 * 1000);
+  const uploadLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:guest-photo-upload`, 30, 15 * 60 * 1000);
+  const reservationLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:guest-photo-reservation`, 120, 15 * 60 * 1000);
   router.use(requireGuest(prisma));
 
   router.get("/", galleryLimiter, async (request, response) => {

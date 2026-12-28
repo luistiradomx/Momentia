@@ -64,11 +64,11 @@ async function* eventExportEntries(
   }
 }
 
-export function createEventPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfig | null): Router {
+export function createEventPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfig | null, rateLimitNamespace = "momentia"): Router {
   const router = Router();
-  const eventGalleryLimiter = createRateLimiter(120, 15 * 60 * 1000);
-  const photoManagementLimiter = createRateLimiter(60, 15 * 60 * 1000);
-  const exportLimiter = createRateLimiter(5, 60 * 60 * 1000);
+  const eventGalleryLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:owner-event-gallery`, 120, 15 * 60 * 1000);
+  const photoManagementLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:owner-photo-management`, 60, 15 * 60 * 1000);
+  const exportLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:owner-event-export`, 5, 60 * 60 * 1000);
   router.use(requireOrganizer(prisma));
 
   router.get("/:eventId/photos", eventGalleryLimiter, async (request, response) => {

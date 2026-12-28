@@ -39,6 +39,8 @@ function errorMessage(code: string): string {
     AUTH_REQUIRED: "Tu sesión terminó. Vuelve a iniciar sesión.",
     EMAIL_ALREADY_REGISTERED: "Ya existe una cuenta con ese correo.",
     INVALID_CREDENTIALS: "El correo o la contraseña no son correctos.",
+    PASSWORD_RECOVERY_NOT_CONFIGURED: "La recuperación por correo no está configurada en este entorno.",
+    PASSWORD_RESET_TOKEN_INVALID: "El enlace de recuperación venció o ya se utilizó. Solicita uno nuevo.",
     INVALID_INPUT: "Revisa los datos e inténtalo de nuevo.",
     TOO_MANY_ATTEMPTS: "Hubo demasiados intentos. Espera unos minutos y vuelve a probar.",
     TOO_MANY_REQUESTS: "Se alcanzó el límite temporal de solicitudes. Espera un momento y vuelve a probar.",
@@ -71,7 +73,8 @@ export default function App() {
   const [events, setEvents] = useState<MomentEvent[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"login" | "register">("register");
+  const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">("register");
+  const [passwordResetToken, setPasswordResetToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -92,6 +95,14 @@ export default function App() {
     let active = true;
     void (async () => {
       try {
+        if (window.location.pathname === "/reset-password") {
+          const token = new URLSearchParams(window.location.search).get("token");
+          setMode("reset");
+          if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) setPasswordResetToken(token);
+          else setError(errorMessage("PASSWORD_RESET_TOKEN_INVALID"));
+          if (active) setReady(true);
+          return;
+        }
         const galleryMatch = window.location.pathname.match(/^\/gallery\/([A-Za-z0-9_-]{43})$/);
         if (galleryMatch) {
           setPublicGalleryToken(galleryMatch[1]!);
@@ -140,6 +151,43 @@ export default function App() {
     setError(null);
     setNotice(null);
     const form = new FormData(event.currentTarget);
+    if (mode === "forgot") {
+      try {
+        await apiRequest<{ message: string }>("/api/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email: String(form.get("email") ?? "") }),
+        });
+        setNotice("Si existe una cuenta con ese correo, enviaremos instrucciones para cambiar la contraseña.");
+      } catch (caught) {
+        setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    if (mode === "reset") {
+      try {
+        if (!passwordResetToken) throw new Error("PASSWORD_RESET_TOKEN_INVALID");
+        await apiRequest<void>("/api/auth/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            token: passwordResetToken,
+            password: String(form.get("password") ?? ""),
+          }),
+        });
+        setMode("login");
+        setPasswordResetToken(null);
+        setNotice("Contraseña actualizada. Inicia sesión con la nueva contraseña.");
+        window.history.replaceState(null, "", "/");
+      } catch (caught) {
+        setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const body: Record<string, string> = {
       email: String(form.get("email") ?? ""),
       password: String(form.get("password") ?? ""),
@@ -355,10 +403,10 @@ export default function App() {
         <section className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-9">
           <p className="text-sm font-semibold tracking-[0.2em] text-rose-700 uppercase">Momentia</p>
           <h1 className="mt-5 text-3xl font-semibold tracking-tight text-stone-900">
-            {mode === "register" ? "Crea tu cuenta" : "Qué bueno verte"}
+            {mode === "register" ? "Crea tu cuenta" : mode === "login" ? "Qué bueno verte" : mode === "forgot" ? "Recupera tu cuenta" : "Elige una contraseña nueva"}
           </h1>
           <p className="mt-3 text-sm leading-6 text-stone-600">
-            {mode === "register" ? "Empieza a reunir las fotos de tus eventos." : "Inicia sesión para volver a tus eventos."}
+            {mode === "register" ? "Empieza a reunir las fotos de tus eventos." : mode === "login" ? "Inicia sesión para volver a tus eventos." : mode === "forgot" ? "Te enviaremos un enlace para crear una contraseña nueva." : "El enlace de recuperación solo funciona una vez y vence en una hora."}
           </p>
           <form className="mt-7 space-y-4" onSubmit={submitAuth}>
             {mode === "register" && (
@@ -367,24 +415,26 @@ export default function App() {
                 <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" name="displayName" autoComplete="name" maxLength={80} required />
               </label>
             )}
-            <label className="block text-sm font-medium text-stone-700">
+            {mode !== "reset" && <label className="block text-sm font-medium text-stone-700">
               Correo electrónico
               <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="email" name="email" autoComplete="email" maxLength={254} required />
-            </label>
-            <label className="block text-sm font-medium text-stone-700">
-              Contraseña
-              <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="password" name="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={mode === "register" ? 12 : 1} maxLength={128} required />
-              {mode === "register" && <span className="mt-1 block text-xs font-normal text-stone-500">Usa al menos 12 caracteres.</span>}
-            </label>
+            </label>}
+            {(mode === "register" || mode === "login" || mode === "reset") && <label className="block text-sm font-medium text-stone-700">
+              Contraseña {mode === "reset" ? "nueva" : ""}
+              <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="password" name="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" || mode === "reset" ? 12 : 1} maxLength={128} required />
+              {(mode === "register" || mode === "reset") && <span className="mt-1 block text-xs font-normal text-stone-500">Usa al menos 12 caracteres.</span>}
+            </label>}
             {error && <p className="rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-800" role="alert">{error}</p>}
-            <button className="w-full rounded-xl bg-rose-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:opacity-60" type="submit" disabled={busy}>
-              {busy ? "Un momento…" : mode === "register" ? "Crear cuenta" : "Iniciar sesión"}
+            {notice && <p className="rounded-xl bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800" role="status">{notice}</p>}
+            <button className="w-full rounded-xl bg-rose-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:opacity-60" type="submit" disabled={busy || (mode === "reset" && !passwordResetToken)}>
+              {busy ? "Un momento…" : mode === "register" ? "Crear cuenta" : mode === "login" ? "Iniciar sesión" : mode === "forgot" ? "Enviar instrucciones" : "Guardar contraseña nueva"}
             </button>
           </form>
+          {mode === "login" && <button className="mt-4 w-full text-center text-sm font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={() => { setError(null); setNotice(null); setMode("forgot"); }}>¿Olvidaste tu contraseña?</button>}
           <p className="mt-6 text-center text-sm text-stone-600">
-            {mode === "register" ? "¿Ya tienes una cuenta?" : "¿Primera vez en Momentia?"}{" "}
-            <button className="font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={() => { setError(null); setMode(mode === "register" ? "login" : "register"); }}>
-              {mode === "register" ? "Inicia sesión" : "Regístrate"}
+            {mode === "register" ? "¿Ya tienes una cuenta?" : mode === "login" ? "¿Primera vez en Momentia?" : "¿Recordaste la contraseña?"}{" "}
+            <button className="font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={() => { setError(null); setNotice(null); setMode(mode === "register" ? "login" : mode === "login" ? "register" : "login"); }}>
+              {mode === "register" ? "Inicia sesión" : mode === "login" ? "Regístrate" : "Inicia sesión"}
             </button>
           </p>
         </section>
@@ -522,11 +572,14 @@ function GuestPhotoUploader() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
 
-  async function uploadPhotos(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (files.length === 0 || busy) return;
+  async function uploadFiles(selectedFiles: File[]) {
+    const batch = selectedFiles.slice(0, 10);
+    if (batch.length === 0 || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setStatus(null);
     setError(null);
@@ -536,19 +589,18 @@ function GuestPhotoUploader() {
       const reservation = await apiRequest<{ uploads: typeof uploads }>("/api/guest/photos/uploads", {
         method: "POST",
         body: JSON.stringify({
-          photos: files.map((file) => ({ originalName: file.name, contentType: file.type, sizeBytes: file.size })),
+          photos: batch.map((file) => ({ originalName: file.name, contentType: file.type, sizeBytes: file.size })),
         }),
       });
       uploads = reservation.uploads;
       for (const [index, upload] of uploads.entries()) {
-        const result = await fetch(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: files[index] });
+        const result = await fetch(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: batch[index] });
         if (!result.ok) throw new Error("PHOTO_STORAGE_UNAVAILABLE");
         await apiRequest(`/api/guest/photos/${encodeURIComponent(upload.id)}/complete`, { method: "POST" });
         completed.add(upload.id);
         setStatus(`Foto ${index + 1} de ${uploads.length} guardada.`);
       }
       setFiles([]);
-      if (fileInput.current) fileInput.current.value = "";
       setStatus(`Listo: ${uploads.length} ${uploads.length === 1 ? "foto guardada" : "fotos guardadas"}.`);
     } catch (caught) {
       await Promise.all(uploads.filter((upload) => !completed.has(upload.id)).map((upload) =>
@@ -556,17 +608,46 @@ function GuestPhotoUploader() {
       ));
       setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     } finally {
+      if (fileInput.current) fileInput.current.value = "";
+      if (cameraInput.current) cameraInput.current.value = "";
+      busyRef.current = false;
       setBusy(false);
     }
+  }
+
+  function uploadSelected(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void uploadFiles(files);
   }
 
   return (
     <section className="mt-6 rounded-2xl bg-stone-50 p-4 sm:p-5" aria-labelledby="guest-upload-title">
       <h2 id="guest-upload-title" className="font-semibold text-stone-900">Comparte tus fotos</h2>
-      <p className="mt-1 text-sm leading-5 text-stone-600">Puedes subir hasta 30 fotos para este evento. Elige JPEG, PNG o WebP; sube hasta 10 por tanda.</p>
-      <form className="mt-4 space-y-3" onSubmit={uploadPhotos}>
+      <p className="mt-1 text-sm leading-5 text-stone-600">Puedes compartir hasta 30 fotos para este evento. En móvil, toma una foto y se cargará automáticamente; también puedes elegir hasta 10 fotos de tu galería.</p>
+      <button
+        className="mt-4 w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+        type="button"
+        onClick={() => cameraInput.current?.click()}
+        disabled={busy}
+      >
+        {busy ? "Subiendo…" : "Tomar foto"}
+      </button>
+      <input
+        className="sr-only"
+        type="file"
+        ref={cameraInput}
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        aria-label="Tomar una foto con la cámara trasera"
+        disabled={busy}
+        onChange={(event) => {
+          const captured = event.currentTarget.files?.[0];
+          if (captured) void uploadFiles([captured]);
+        }}
+      />
+      <form className="mt-4 space-y-3" onSubmit={uploadSelected}>
         <label className="block text-sm font-medium text-stone-700">
-          Selecciona fotos
+          Elige fotos de tu galería
           <input
             className="mt-1.5 block w-full rounded-xl border border-stone-300 bg-white px-3 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-rose-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-rose-800"
             type="file"

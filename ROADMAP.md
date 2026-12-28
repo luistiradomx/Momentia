@@ -1,6 +1,6 @@
 # Roadmap de implementación
 
-El repositorio comenzó como documentación de planificación. P0 está implementada; P1–P6 tienen implementaciones iniciales y documentación operativa, con verificación funcional pendiente. P3/P4/P5 dependen de un bucket R2 de prueba para validar cargas, galería y exportación; P6 requiere validación de despliegue, backups y retención. El trabajo sigue en `feat/photo-uploads`; `main` permanece intacta. El estado detallado está en [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md). Este roadmap organiza entregas incrementales para Node.js, Express, TypeScript, React, Tailwind CSS, PostgreSQL, Prisma y Cloudflare R2.
+La implementación inicial P1–P6 está en `feat/photo-uploads`. `npm test` valida los flujos de API contra PostgreSQL y almacenamiento simulado, incluido el límite concurrente, y los límites por IP ya comparten estado en PostgreSQL. Las verificaciones de R2 real, cámara en dispositivos, accesibilidad y operación del despliegue siguen pendientes. `main` permanece intacta. El estado detallado está en [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Fase 0 — Base del proyecto
 
