@@ -6,8 +6,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "prisma:generate": "DOTENV_CONFIG_PATH=../../.env node -r dotenv/config ../../node_modules/prisma/build/index.js generate --schema ../../prisma/schema.prisma",
-    "prisma:migrate": "DOTENV_CONFIG_PATH=../../.env node -r dotenv/config ../../node_modules/prisma/build/index.js migrate dev --schema ../../prisma/schema.prisma"
+    "prisma:generate": "node ./prisma-cli.mjs generate --schema prisma/schema.prisma",
+    "prisma:migrate": "node ./prisma-cli.mjs migrate dev --schema prisma/schema.prisma"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1193.0",
