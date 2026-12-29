@@ -113,6 +113,11 @@ function formattedDate(value: string): string {
   return new Intl.DateTimeFormat("es-MX", { dateStyle: "full", timeZone: "UTC" }).format(date);
 }
 
+function invitationDate(value: string): string {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
+  return new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(date).toUpperCase();
+}
+
 function whatsAppShareUrl(phone: string, invitationUrl: string, familyName: string, coupleNames: string): string {
   const phoneDigits = phone.replace(/\D/g, "");
   const message = `Hola, ${familyName}. Les compartimos la invitación de ${coupleNames}: ${invitationUrl}`;
@@ -187,7 +192,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
           attire: settings.attire || null,
           rsvpDeadline: settings.rsvpDeadline || null,
           footerNote: settings.footerNote || null,
-          heroImageUrl: settings.heroImageUrl || null,
+          heroImageUrl: null,
         }),
       });
       setSettingsSaved(true);
@@ -308,7 +313,6 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
           <TextField label="Enlace de mapa (HTTPS)" type="url" value={settings.receptionMapsUrl ?? ""} onChange={(value) => setField("receptionMapsUrl", value)} placeholder="https://maps.google.com/..." />
           <TextField label="Código de vestimenta (opcional)" value={settings.attire ?? ""} onChange={(value) => setField("attire", value)} maxLength={160} />
           <TextField label="Fecha límite de confirmación" type="date" value={settings.rsvpDeadline} onChange={(value) => setField("rsvpDeadline", value)} />
-          <TextField label="Foto de portada HTTPS (opcional)" type="url" value={settings.heroImageUrl ?? ""} onChange={(value) => setField("heroImageUrl", value)} placeholder="https://..." />
           <TextField label="Mensaje final (opcional)" value={settings.footerNote ?? ""} onChange={(value) => setField("footerNote", value)} maxLength={500} />
         </div>
         <button className="mt-5 rounded-xl bg-[#73363b] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#58272c] disabled:opacity-60" type="submit" disabled={savingSettings}>
@@ -475,49 +479,65 @@ export function PublicWeddingInvitation({ token }: { token: string }) {
   const { settings, event: weddingEvent } = invitation;
   const deadlinePassed = settings.rsvpDeadline && settings.rsvpDeadline.slice(0, 10) < new Date().toISOString().slice(0, 10);
   return (
-    <main className="min-h-screen bg-[#eee6da] px-3 py-5 text-[#302923] sm:px-6 sm:py-10">
-      <article className="mx-auto max-w-[850px] overflow-hidden border border-[#c8b6a9] bg-[#faf5ed] shadow-[0_12px_55px_-20px_rgba(48,41,35,0.35)]">
-        <div className="m-2 border border-double border-[#8c5551] sm:m-4">
-          {settings.heroImageUrl ? <img src={settings.heroImageUrl} alt="" className="h-56 w-full object-cover sm:h-80" /> : <div className="relative flex h-32 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,_#fffaf1_0%,_#f1e7d9_65%,_#e6d6c5_100%)] sm:h-44"><span className="font-serif text-5xl text-[#925d55]/30" aria-hidden="true">✦</span><span className="absolute bottom-4 font-serif text-xs tracking-[0.28em] text-[#73363b] uppercase">Una celebración para recordar</span></div>}
-          <div className="px-4 pb-8 pt-7 text-center sm:px-12 sm:pb-12 sm:pt-10">
-            <p className="text-[11px] font-semibold tracking-[0.34em] text-[#73363b] uppercase">Nos casamos</p>
-            <p className="mt-2 text-xs tracking-[0.2em] text-stone-600 uppercase">{formattedDate(weddingEvent.eventDate)}</p>
-            <h1 className="mt-5 font-serif text-4xl font-normal italic leading-tight text-[#73363b] sm:text-6xl">{settings.coupleNames}</h1>
-            <div className="mx-auto mt-5 flex max-w-sm items-center gap-3 text-[#9b6f5e]" aria-hidden="true"><span className="h-px flex-1 bg-[#c8b6a9]"/><span className="font-serif text-2xl">&</span><span className="h-px flex-1 bg-[#c8b6a9]"/></div>
-            <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-stone-700 sm:text-lg">{settings.welcomeMessage}</p>
-            <div className="mx-auto mt-7 max-w-xl rounded-2xl border border-[#dccabc] bg-white/65 px-4 py-4 sm:px-6">
-              <p className="text-xs font-semibold tracking-[0.18em] text-[#73363b] uppercase">Con cariño invitamos a</p>
-              <p className="mt-2 font-serif text-2xl italic text-[#73363b]">{invitation.familyName}</p>
-              <ul className="mt-2 flex flex-wrap justify-center gap-x-2 text-sm text-stone-700">{invitation.guests.map((guest, index) => <li key={`${guest}-${index}`}>{guest}{index < invitation.guests.length - 1 ? " ·" : ""}</li>)}</ul>
-            </div>
-
-            <div className="mx-auto my-8 h-px max-w-lg bg-[#c8b6a9]" />
-            <div className="grid gap-4 text-left sm:grid-cols-2">
-              <EventDetail title="Ceremonia" venue={settings.ceremonyVenue} address={settings.ceremonyAddress} time={settings.ceremonyTime} mapsUrl={settings.ceremonyMapsUrl} icon="⌖" />
-              <EventDetail title="Recepción" venue={settings.receptionVenue} address={settings.receptionAddress} time={settings.receptionTime} mapsUrl={settings.receptionMapsUrl} icon="✧" />
-            </div>
-            {settings.attire && <p className="mt-6 text-sm text-stone-600"><span className="font-semibold text-[#73363b]">Vestimenta:</span> {settings.attire}</p>}
-
-            <section id="confirmar" className="mx-auto mt-10 max-w-xl border-t border-[#c8b6a9] pt-8 text-left">
-              <div className="text-center"><p className="text-xs font-semibold tracking-[0.2em] text-[#73363b] uppercase">Nos encantará verte</p><h2 className="mt-2 font-serif text-3xl text-[#302923]">Confirma tu asistencia</h2><p className="mt-2 text-sm leading-6 text-stone-600">Una respuesta por familia, para que podamos preparar todo con cariño.</p>{settings.rsvpDeadline && <p className="mt-1 text-xs text-stone-500">Por favor responde antes del {formattedDate(settings.rsvpDeadline)}.</p>}</div>
-              {deadlinePassed ? <p className="mt-5 rounded-xl bg-stone-100 px-4 py-3 text-center text-sm text-stone-600">El periodo para responder ya cerró. Gracias por visitar su invitación.</p> : <form className="mt-5 space-y-4" onSubmit={submitRsvp}>
-                <label className="block text-sm font-medium text-stone-700">¿Podrán acompañarnos?<select className="mt-1.5 w-full rounded-xl border border-[#c8b6a9] bg-white px-3.5 py-3 text-base focus:border-[#73363b] focus:outline-none" value={rsvpStatus} onChange={(event) => setRsvpStatus(event.target.value as "ATTENDING" | "DECLINED")}><option value="ATTENDING">Sí, ahí estaremos</option><option value="DECLINED">Lo sentimos, no podremos asistir</option></select></label>
-                {rsvpStatus === "ATTENDING" && <label className="block text-sm font-medium text-stone-700">Número de personas que asistirán<select className="mt-1.5 w-full rounded-xl border border-[#c8b6a9] bg-white px-3.5 py-3 text-base focus:border-[#73363b] focus:outline-none" value={attendingCount} onChange={(event) => setAttendingCount(Number(event.target.value))}>{Array.from({ length: invitation.guests.length }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count} {count === 1 ? "persona" : "personas"}</option>)}</select></label>}
-                <label className="block text-sm font-medium text-stone-700">Mensaje para la pareja (opcional)<textarea className="mt-1.5 w-full resize-y rounded-xl border border-[#c8b6a9] bg-white px-3.5 py-3 text-base focus:border-[#73363b] focus:outline-none" rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
-                {error && <p className="rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-800" role="alert">{error}</p>}
-                {message && <p className="rounded-xl bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800" role="status">{message}</p>}
-                <button className="w-full rounded-xl bg-[#73363b] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#58272c] disabled:opacity-60" type="submit" disabled={submitting}>{submitting ? "Guardando respuesta…" : "Confirmar respuesta"}</button>
-              </form>}
-              <p className="mt-4 text-center text-xs leading-5 text-stone-500">Tu QR personal de Momentia te permitirá entrar al álbum y compartir tus fotos durante el evento.</p>
-            </section>
-            <footer className="mt-9 border-t border-[#c8b6a9] pt-6"><p className="font-serif text-2xl italic text-[#73363b]">¡Te esperamos!</p>{settings.footerNote && <p className="mt-2 text-sm text-stone-600">{settings.footerNote}</p>}<p className="mt-4 text-[10px] font-semibold tracking-[0.26em] text-[#8c5551] uppercase">Una invitación de Momentia</p></footer>
+    <main className="min-h-screen bg-[#eee6da] text-[#302923]" style={{ fontFamily: "Georgia, serif" }}>
+      <article className="mx-auto min-h-screen w-full max-w-[850px] bg-[#faf5ed] shadow-[0_4px_35px_rgba(57,39,28,0.13)]">
+        <div className="relative">
+          <img
+            src="/images/wedding-invitation-hero.png"
+            alt="Invitación de boda estilo grabado antiguo de Querétaro"
+            className="block h-auto w-full"
+            fetchPriority="high"
+          />
+          <div
+            className="absolute left-[28%] right-[28%] top-[39.5%] flex h-[13%] flex-col items-center justify-center overflow-hidden px-1 text-center"
+            style={{ background: "radial-gradient(ellipse at center, rgb(231 223 214) 0%, rgb(231 223 214 / 0.98) 76%, rgb(231 223 214 / 0) 100%)" }}
+            aria-label={`Invitación para ${invitation.familyName}: ${invitation.guests.join(", ")}`}
+          >
+            <p className="text-[clamp(7px,0.8vw,10px)] leading-none text-[#302923]">Estimada</p>
+            <p className="mt-0.5 max-w-full break-words text-[clamp(9px,1.8vw,20px)] leading-tight text-[#682c32] italic">{invitation.familyName}</p>
+            <p className="mt-0.5 max-w-full break-words text-[clamp(6px,0.95vw,11px)] leading-tight text-[#302923]">
+              {invitation.guests.join(" · ")}
+            </p>
+            <div className="mt-0.5 flex w-[78%] items-center gap-1 text-[#682c32]" aria-hidden="true"><span className="h-px flex-1 bg-[#8c5551]" /><span className="text-[clamp(6px,0.8vw,10px)] leading-none">❧</span><span className="h-px flex-1 bg-[#8c5551]" /></div>
           </div>
         </div>
+
+        <section className="px-[clamp(18px,5vw,60px)] pb-[55px] pt-[22px] text-center">
+          <p className="text-xs tracking-[0.22em] uppercase">{invitationDate(weddingEvent.eventDate)} · QUERÉTARO</p>
+          <h1 className="my-3 text-[clamp(29px,5vw,46px)] font-normal leading-tight text-[#682c32] italic">{settings.coupleNames}</h1>
+          <p className="text-base leading-7">{settings.welcomeMessage}</p>
+
+          <div className="mx-auto my-[26px] h-px max-w-[450px] bg-[#bda398]" />
+          <div className="grid grid-cols-1 gap-6 min-[571px]:grid-cols-2">
+            <EventDetail title="Ceremonia religiosa" venue={settings.ceremonyVenue} address={settings.ceremonyAddress} time={settings.ceremonyTime} mapsUrl={settings.ceremonyMapsUrl} />
+            <EventDetail title="Recepción" venue={settings.receptionVenue} address={settings.receptionAddress} time={settings.receptionTime} mapsUrl={settings.receptionMapsUrl} />
+          </div>
+          {settings.attire && <p className="mt-6 text-sm"><span className="font-semibold text-[#682c32]">Vestimenta:</span> {settings.attire}</p>}
+
+          <div className="mx-auto my-[26px] h-px max-w-[450px] bg-[#bda398]" />
+          <section id="confirmar" className="mx-auto max-w-[510px] text-left">
+            <div className="text-center">
+              <h2 className="my-2 text-[22px] text-[#682c32]">Confirma tu asistencia</h2>
+              <p className="leading-6">Nos ayudará mucho saber si podrás acompañarnos.</p>
+              {settings.rsvpDeadline && <p className="mt-1 text-sm text-[#675b53]">Por favor responde antes del {formattedDate(settings.rsvpDeadline)}.</p>}
+            </div>
+            {deadlinePassed ? <p className="mt-5 border border-[#c8b6a9] px-4 py-3 text-center text-sm text-stone-600">El periodo para responder ya terminó. Gracias por visitar su invitación.</p> : <form className="mx-auto mt-5 max-w-[510px]" onSubmit={submitRsvp}>
+              <label className="mt-[17px] mb-1.5 block font-sans text-sm font-semibold text-stone-700">¿Asistirás?<select className="mt-1.5 w-full rounded-[4px] border border-[#bca9a0] bg-white p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b78440]" value={rsvpStatus} onChange={(event) => setRsvpStatus(event.target.value as "ATTENDING" | "DECLINED")}><option value="ATTENDING">Sí, ahí estaremos</option><option value="DECLINED">Lo sentimos, no podremos asistir</option></select></label>
+              {rsvpStatus === "ATTENDING" && <label className="mt-[17px] mb-1.5 block font-sans text-sm font-semibold text-stone-700">Número de asistentes (incluyéndote)<select className="mt-1.5 w-full rounded-[4px] border border-[#bca9a0] bg-white p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b78440]" value={attendingCount} onChange={(event) => setAttendingCount(Number(event.target.value))}>{Array.from({ length: invitation.guests.length }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>}
+              <label className="mt-[17px] mb-1.5 block font-sans text-sm font-semibold text-stone-700">Mensaje para la pareja (opcional)<textarea className="mt-1.5 w-full resize-y rounded-[4px] border border-[#bca9a0] bg-white p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b78440]" rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+              {error && <p className="mt-3 rounded-[4px] bg-rose-50 px-3.5 py-3 font-sans text-sm text-rose-800" role="alert">{error}</p>}
+              {message && <p className="mt-3 rounded-[4px] bg-emerald-50 px-3.5 py-3 font-sans text-sm text-emerald-800" role="status">{message}</p>}
+              <button className="mt-5 w-full rounded-[4px] bg-[#682c32] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#54252a] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#b78440] disabled:opacity-60" type="submit" disabled={submitting}>{submitting ? "Guardando…" : "Confirmar por Momentia"}</button>
+            </form>}
+            <p className="mt-4 text-center font-sans text-[13px] leading-5 text-[#675b53]">Cada integrante invitado tiene su propio QR de Momentia para subir fotos al álbum.</p>
+          </section>
+          <footer className="mt-9 text-sm font-bold text-[#682c32]"><p>¡TE ESPERAMOS!</p>{settings.footerNote && <p className="mt-2 font-normal">{settings.footerNote}</p>}<p className="mt-2">Tu presencia es el mejor regalo</p></footer>
+        </section>
       </article>
     </main>
   );
 }
 
-function EventDetail({ title, venue, address, time, mapsUrl, icon }: { title: string; venue: string; address: string; time: string; mapsUrl: string | null; icon: string }) {
-  return <div className="rounded-2xl border border-[#d6c4b5] px-4 py-5 text-center"><span className="text-2xl text-[#73363b]" aria-hidden="true">{icon}</span><p className="mt-2 text-xs font-semibold tracking-[0.18em] text-[#73363b] uppercase">{title}</p><h3 className="mt-2 font-serif text-xl font-semibold text-[#302923]">{venue}</h3><p className="mt-2 whitespace-pre-line text-sm leading-6 text-stone-600">{address}</p><p className="mt-3 font-serif text-2xl font-bold text-[#73363b]">{time}</p>{mapsUrl && <a className="mt-4 inline-flex rounded-lg border border-[#73363b] px-4 py-2.5 text-sm font-semibold text-[#73363b] transition hover:bg-[#73363b] hover:text-white" href={mapsUrl} target="_blank" rel="noreferrer">Ver ubicación</a>}</div>;
+function EventDetail({ title, venue, address, time, mapsUrl }: { title: string; venue: string; address: string; time: string; mapsUrl: string | null }) {
+  return <div className="border border-[#c8b6a9] px-3 py-5 text-center"><h2 className="my-2 text-[22px] text-[#682c32]">{title}</h2><p className="leading-6"><strong>{venue}</strong><br />{address}</p><p className="mt-4 text-[23px] font-bold text-[#682c32]">{time}</p>{mapsUrl && <a className="mt-2 inline-block rounded-[4px] border border-[#682c32] px-5 py-3 font-sans text-[15px] font-semibold text-[#682c32] transition hover:bg-[#682c32] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b78440]" href={mapsUrl} target="_blank" rel="noreferrer">Ver ubicación</a>}</div>;
 }

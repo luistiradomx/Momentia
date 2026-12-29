@@ -95,6 +95,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showNewEventForm, setShowNewEventForm] = useState(false);
   const [guestAccess, setGuestAccess] = useState<GuestAccess | null>(null);
   const [guestAccount, setGuestAccount] = useState<GuestAccountState | null>(null);
   const [guestInviteToken, setGuestInviteToken] = useState<string | null>(null);
@@ -266,6 +267,7 @@ export default function App() {
         body: JSON.stringify(input),
       });
       await loadEvents();
+      setShowNewEventForm(false);
       setNotice("El evento quedó guardado.");
     } catch (caught) {
       setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
@@ -348,6 +350,8 @@ export default function App() {
       return;
     }
     setGuestEventId(eventId);
+    setWeddingEventId(null);
+    setGalleryEventId(null);
     setGuests([]);
     setInviteUrl(null);
     setError(null);
@@ -366,6 +370,14 @@ export default function App() {
     setGuests([]);
     setInviteUrl(null);
     setGalleryEventId(null);
+  }
+
+  function toggleEventGallery(eventId: string) {
+    setGalleryEventId(galleryEventId === eventId ? null : eventId);
+    setGuestEventId(null);
+    setWeddingEventId(null);
+    setGuests([]);
+    setInviteUrl(null);
   }
 
   async function loadGuests(eventId: string) {
@@ -549,34 +561,53 @@ export default function App() {
           </div>
         </header>
 
-        <section className="mt-10 sm:mt-14">
-          <p className="text-sm font-semibold text-rose-700">Tu espacio</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Tus eventos</h1>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600 sm:text-base">Crea un evento para empezar a reunir las fotos en un solo álbum.</p>
+        <section className="mt-10 flex flex-col gap-5 sm:mt-14 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-rose-700">Tu espacio</p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Tus eventos</h1>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600 sm:text-base">Organiza tus álbumes, invitados y recuerdos desde un solo lugar.</p>
+          </div>
+          <button
+            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-rose-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700"
+            type="button"
+            aria-expanded={showNewEventForm}
+            aria-controls={showNewEventForm ? "new-event-form" : undefined}
+            onClick={() => setShowNewEventForm(!showNewEventForm)}
+          >
+            {showNewEventForm ? "Cancelar" : "+ Nuevo evento"}
+          </button>
         </section>
 
-        <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
-            <h2 className="text-lg font-semibold text-stone-900">Crear evento</h2>
+        {showNewEventForm && (
+          <section id="new-event-form" className="mt-7 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+            <div className="mb-5">
+              <h2 className="text-lg font-semibold text-stone-900">Crear evento</h2>
+              <p className="mt-1 text-sm text-stone-600">Añade los datos principales. Podrás configurar invitados y portada después.</p>
+            </div>
             <EventForm key={`new-${events.length}`} onSubmit={createEvent} submitLabel="Crear evento" />
           </section>
+        )}
 
-          <section aria-labelledby="event-list-title">
-            <div className="flex items-center justify-between">
-              <h2 id="event-list-title" className="text-lg font-semibold text-stone-900">Álbumes</h2>
-              <span className="text-sm text-stone-500">{events.length}</span>
+        <section className="mt-9" aria-labelledby="event-list-title">
+          <div className="flex items-end justify-between gap-4 border-b border-stone-200 pb-4">
+            <div>
+              <h2 id="event-list-title" className="text-xl font-semibold text-stone-900">Tus álbumes</h2>
+              <p className="mt-1 text-sm text-stone-600">{events.length} {events.length === 1 ? "evento" : "eventos"}</p>
             </div>
+          </div>
             {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{error}</p>}
             {notice && <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{notice}</p>}
             {events.length === 0 ? (
-              <div className="mt-4 rounded-3xl border border-dashed border-stone-300 bg-white/60 px-5 py-10 text-center">
-                <p className="font-medium text-stone-800">Aún no tienes eventos</p>
-                <p className="mt-2 text-sm text-stone-600">El primero aparecerá aquí cuando lo crees.</p>
+              <div className="mt-5 rounded-3xl border border-dashed border-stone-300 bg-white/70 px-5 py-12 text-center">
+                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-rose-50 text-xl text-rose-700" aria-hidden="true">✦</div>
+                <p className="mt-4 font-semibold text-stone-900">Aún no tienes eventos</p>
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-stone-600">Crea el primero para reunir las fotos y compartir un álbum privado con tus invitados.</p>
+                {!showNewEventForm && <button className="mt-5 rounded-xl bg-rose-700 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-800" type="button" onClick={() => setShowNewEventForm(true)}>Crear mi primer evento</button>}
               </div>
             ) : (
-              <ul className="mt-4 space-y-3">
+              <ul className="mt-5 space-y-5">
                 {events.map((item) => (
-                  <li key={item.id} className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+                  <li key={item.id} className="overflow-hidden rounded-3xl border border-stone-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-7">
                     {editingId === item.id ? (
                       <>
                         <h3 className="font-semibold text-stone-900">Editar evento</h3>
@@ -589,26 +620,33 @@ export default function App() {
                         />
                       </>
                     ) : (
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0">
-                          <h3 className="truncate text-lg font-semibold text-stone-900">{item.name}</h3>
-                          <p className="mt-1 text-sm text-stone-600">{formatDate(item.eventDate)}</p>
-                          <span className="mt-3 inline-flex rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-700">
+                      <div>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0">
+                            <h3 className="break-words text-xl font-semibold leading-snug text-stone-900 sm:text-2xl">{item.name}</h3>
+                            <p className="mt-2 text-sm text-stone-600">{formatDate(item.eventDate)}</p>
+                          </div>
+                          <span className="inline-flex w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-700">
                             {item.privacy === "INVITE_ONLY" ? "Solo invitados" : "Galería con enlace"}
                           </span>
                         </div>
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                          <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => setEditingId(item.id)}>Editar</button>
-                          <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => setGalleryEventId(galleryEventId === item.id ? null : item.id)}>
-                            {galleryEventId === item.id ? "Cerrar álbum" : "Ver álbum"}
-                          </button>
-                          <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => void toggleGuestManager(item.id)}>
-                            {guestEventId === item.id ? "Cerrar invitados" : "Invitados / QR"}
-                          </button>
-                          <button className="rounded-xl border border-[#c8b6a9] px-3.5 py-2.5 text-sm font-medium text-[#73363b] hover:bg-[#faf5ed]" type="button" onClick={() => toggleWeddingManager(item.id)}>
-                            {weddingEventId === item.id ? "Cerrar invitación" : "Invitación de boda"}
-                          </button>
-                          <button className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50" type="button" onClick={() => void deleteEvent(item)}>Archivar</button>
+                        <div className="mt-6 border-t border-stone-100 pt-5">
+                          <p className="mb-3 text-xs font-semibold tracking-wide text-stone-500 uppercase">Administrar evento</p>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                            <button className="min-h-12 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50" type="button" onClick={() => setEditingId(item.id)}>Editar evento</button>
+                            <button className="min-h-12 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50" type="button" onClick={() => toggleEventGallery(item.id)}>
+                              {galleryEventId === item.id ? "Cerrar álbum" : "Ver álbum"}
+                            </button>
+                            <button className="min-h-12 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50" type="button" onClick={() => void toggleGuestManager(item.id)}>
+                              {guestEventId === item.id ? "Cerrar invitados" : "Invitados y QR"}
+                            </button>
+                            <button className="min-h-12 rounded-xl border border-[#c8b6a9] bg-[#faf7f2] px-4 py-3 text-sm font-medium text-[#73363b] transition hover:bg-[#f4ebe1]" type="button" onClick={() => toggleWeddingManager(item.id)}>
+                              {weddingEventId === item.id ? "Cerrar invitación" : "Invitación de boda"}
+                            </button>
+                          </div>
+                          <div className="mt-3 flex justify-end">
+                            <button className="rounded-lg px-3 py-2 text-sm font-medium text-rose-700 transition hover:bg-rose-50" type="button" onClick={() => void deleteEvent(item)}>Archivar evento</button>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -661,7 +699,6 @@ export default function App() {
               </ul>
             )}
           </section>
-        </div>
       </div>
     </main>
   );
