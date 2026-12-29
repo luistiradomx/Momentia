@@ -4,7 +4,7 @@ Plataforma web para crear álbumes fotográficos colaborativos de eventos.
 
 ## Estado
 
-P1 incorpora cuentas de organizador, eventos y recuperación por Resend; P2, invitaciones individuales revocables, QR y sesión privada; P3, reservas de cuota concurrentes y captura desde cámara móvil; P4, galería privada paginada y enlaces de solo lectura; P5, moderación, portada, borrado y descarga ZIP64 autenticada; P6, rate limits compartidos en PostgreSQL y guía operativa. La suite `npm test` valida API y lógica de almacenamiento simulado; R2 real y las pruebas E2E en dispositivos requieren configuración externa.
+Momentia usa cuentas para organizadores y un QR compartido por evento para participantes. Los invitados pueden ver y subir fotos sin registrarse; el organizador también puede subir, moderar y exportar fotos. La invitación de boda permanece como una página y QR independiente por familia, con RSVP.
 
 - [Arquitectura y modelo de datos](docs/ARCHITECTURE.md)
 - [Fases y entregas](ROADMAP.md)

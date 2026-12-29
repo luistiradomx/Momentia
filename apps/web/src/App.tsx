@@ -4,38 +4,15 @@ import { PhotoGallery } from "./PhotoGallery";
 import { PublicWeddingInvitation, WeddingInvitationManager } from "./WeddingInvitations";
 
 type Organizer = { id: string; email: string; displayName: string };
-type EventPrivacy = "INVITE_ONLY" | "GALLERY_LINK";
 type MomentEvent = {
   id: string;
   name: string;
   eventDate: string;
-  privacy: EventPrivacy;
   coverPhotoId: string | null;
   galleryLinkActive: boolean;
 };
-type EventInput = { name: string; eventDate: string; privacy: EventPrivacy };
-type Guest = {
-  id: string;
-  displayName: string;
-  email: string | null;
-  revokedAt: string | null;
-  guestAccount: { id: string; email: string; displayName: string } | null;
-  inviteLinks: Array<{ id: string; expiresAt: string | null }>;
-};
-type GuestAccess = {
-  guest: { id: string; displayName: string };
-  event: { id: string; name: string; eventDate: string; privacy: EventPrivacy };
-};
-type GuestMembership = {
-  guestId: string;
-  displayName: string;
-  event: { id: string; name: string; eventDate: string; privacy: EventPrivacy };
-};
-type GuestAccountState = {
-  account: { id: string; email: string; displayName: string };
-  memberships: GuestMembership[];
-  activeGuestId: string | null;
-};
+type EventInput = { name: string; eventDate: string };
+type SharedEvent = { id: string; name: string; eventDate: string };
 
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -58,23 +35,15 @@ function errorMessage(code: string): string {
     TOO_MANY_REQUESTS: "Se alcanzó el límite temporal de solicitudes. Espera un momento y vuelve a probar.",
     EVENT_NOT_FOUND: "No se encontró ese evento.",
     ORIGIN_NOT_ALLOWED: "La solicitud no coincide con el origen permitido.",
-    INVALID_INVITE: "Este enlace no es válido o fue revocado.",
-    INVITE_EMAIL_MISMATCH: "Esta invitación está asignada a otro correo. Usa el correo que recibió la invitación.",
-    INVITE_ALREADY_CLAIMED: "Esta invitación ya está vinculada a otra cuenta. Pide al organizador que la revoque y cree otra.",
-    GUEST_NAME_REQUIRED: "Escribe tu nombre para crear la cuenta.",
-    GUEST_ACCOUNT_EXISTS: "Ya existe una cuenta con ese correo. Usa la contraseña de esa cuenta.",
-    GUEST_EVENT_NOT_FOUND: "Ya no tienes acceso a ese evento.",
-    GUEST_AUTH_REQUIRED: "Tu sesión de invitado terminó. Inicia sesión con tu cuenta de invitado.",
-    GUEST_EMAIL_ALREADY_INVITED: "Ya existe una invitación para ese correo en este evento.",
-    GUEST_NOT_FOUND: "No se encontró a esa persona invitada.",
-    PHOTO_QUOTA_EXCEEDED: "Ya alcanzaste el máximo de 30 fotos para este evento.",
+    EVENT_ACCESS_NOT_FOUND: "Este QR venció o fue revocado. Pide al organizador el QR vigente.",
+    EVENT_ACCESS_REQUIRED: "Vuelve a abrir el QR del evento para continuar.",
+    PHOTO_QUOTA_EXCEEDED: "Ya alcanzaste el máximo de 30 fotos desde este navegador para este evento.",
     PHOTO_TOO_LARGE: "Una de las fotos supera el tamaño máximo permitido.",
     PHOTO_STORAGE_NOT_CONFIGURED: "Las cargas de fotos todavía no están habilitadas en este entorno.",
     PHOTO_STORAGE_UNAVAILABLE: "No se pudo conectar con el almacenamiento. Inténtalo de nuevo.",
     PHOTO_OBJECT_INVALID: "El archivo no coincide con el formato o tamaño indicado.",
     PHOTO_UPLOAD_NOT_FOUND: "No se encontró el archivo cargado. Puedes volver a intentarlo.",
     PHOTO_NOT_FOUND: "La foto ya no está disponible o pertenece a otro evento.",
-    GALLERY_LINK_DISABLED: "Activa la privacidad “Galería con enlace” antes de compartir el álbum.",
     GALLERY_NOT_FOUND: "Este enlace de galería no es válido o fue revocado.",
     INVALID_GALLERY_QUERY: "No se pudo cargar esta página del álbum.",
   };
@@ -96,15 +65,11 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showNewEventForm, setShowNewEventForm] = useState(false);
-  const [guestAccess, setGuestAccess] = useState<GuestAccess | null>(null);
-  const [guestAccount, setGuestAccount] = useState<GuestAccountState | null>(null);
-  const [guestInviteToken, setGuestInviteToken] = useState<string | null>(null);
-  const [guestAuthMode, setGuestAuthMode] = useState(false);
-  const [guestEventId, setGuestEventId] = useState<string | null>(null);
-  const [guests, setGuests] = useState<Guest[]>([]);
-  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
-  const [publicGalleryToken, setPublicGalleryToken] = useState<string | null>(null);
+  const [sharedEvent, setSharedEvent] = useState<SharedEvent | null>(null);
+  const [legacyInviteLink, setLegacyInviteLink] = useState(false);
   const [galleryEventId, setGalleryEventId] = useState<string | null>(null);
+  const [galleryRevision, setGalleryRevision] = useState(0);
+  const [sharedGalleryRevision, setSharedGalleryRevision] = useState(0);
   const [galleryLink, setGalleryLink] = useState<{ eventId: string; url: string } | null>(null);
   const [weddingEventId, setWeddingEventId] = useState<string | null>(null);
   const [weddingInvitationToken, setWeddingInvitationToken] = useState<string | null>(null);
@@ -126,10 +91,10 @@ export default function App() {
           if (active) setReady(true);
           return;
         }
-        const galleryMatch = window.location.pathname.match(/^\/gallery\/([A-Za-z0-9_-]{43})$/);
-        if (galleryMatch) {
-          setPublicGalleryToken(galleryMatch[1]!);
-          if (active) setReady(true);
+        const eventShareMatch = window.location.pathname.match(/^\/(?:event|gallery)\/([A-Za-z0-9_-]{43})$/);
+        if (eventShareMatch) {
+          const access = await apiRequest<{ event: SharedEvent }>(`/api/event-access/${encodeURIComponent(eventShareMatch[1]!)}`, { method: "POST" });
+          if (active) setSharedEvent(access.event);
           return;
         }
         const weddingInvitationMatch = window.location.pathname.match(/^\/wedding\/([A-Za-z0-9_-]{43})$/);
@@ -138,30 +103,10 @@ export default function App() {
           if (active) setReady(true);
           return;
         }
-        const inviteMatch = window.location.pathname.match(/^\/invite\/([A-Za-z0-9_-]{43})$/);
-        if (inviteMatch) {
-          setGuestInviteToken(inviteMatch[1]!);
-          setGuestAuthMode(true);
+        if (/^\/invite\/[A-Za-z0-9_-]{43}$/.test(window.location.pathname)) {
+          setLegacyInviteLink(true);
+          if (active) setReady(true);
           return;
-        }
-        try {
-          const guestResult = await apiRequest<GuestAccess>("/api/guest/me");
-          if (!active) return;
-          setGuestAccess(guestResult);
-          return;
-        } catch (caught) {
-          if (!(caught instanceof Error) || caught.message !== "GUEST_AUTH_REQUIRED") throw caught;
-        }
-        try {
-          const accountResult = await apiRequest<GuestAccountState>("/api/guest/account/me");
-          if (!active) return;
-          setGuestAccount(accountResult);
-          const selected = accountResult.memberships.find((membership) => membership.guestId === accountResult.activeGuestId);
-          if (selected) setGuestAccess({ guest: { id: selected.guestId, displayName: selected.displayName }, event: selected.event });
-          setGuestAuthMode(true);
-          return;
-        } catch (caught) {
-          if (!(caught instanceof Error) || caught.message !== "GUEST_AUTH_REQUIRED") throw caught;
         }
         const result = await apiRequest<{ user: Organizer }>("/api/auth/me");
         if (!active) return;
@@ -342,165 +287,56 @@ export default function App() {
     window.location.assign(`/api/events/${encodeURIComponent(eventId)}/photos/export`);
   }
 
-  async function toggleGuestManager(eventId: string) {
-    if (guestEventId === eventId) {
-      setGuestEventId(null);
-      setGuests([]);
-      setInviteUrl(null);
-      return;
-    }
-    setGuestEventId(eventId);
-    setWeddingEventId(null);
-    setGalleryEventId(null);
-    setGuests([]);
-    setInviteUrl(null);
-    setError(null);
-    try {
-      const result = await apiRequest<{ guests: Guest[] }>(`/api/events/${encodeURIComponent(eventId)}/invites`);
-      setGuests(result.guests);
-    } catch (caught) {
-      setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
-    }
-  }
-
   function toggleWeddingManager(eventId: string) {
     const isOpen = weddingEventId === eventId;
     setWeddingEventId(isOpen ? null : eventId);
-    setGuestEventId(null);
-    setGuests([]);
-    setInviteUrl(null);
     setGalleryEventId(null);
   }
 
   function toggleEventGallery(eventId: string) {
     setGalleryEventId(galleryEventId === eventId ? null : eventId);
-    setGuestEventId(null);
     setWeddingEventId(null);
-    setGuests([]);
-    setInviteUrl(null);
-  }
-
-  async function loadGuests(eventId: string) {
-    const result = await apiRequest<{ guests: Guest[] }>(`/api/events/${encodeURIComponent(eventId)}/invites`);
-    setGuests(result.guests);
-  }
-
-  async function createInvite(eventId: string, input: { displayName: string; email?: string }) {
-    setError(null);
-    const result = await apiRequest<{ invite: { url: string } }>(`/api/events/${encodeURIComponent(eventId)}/invites`, {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    setInviteUrl(result.invite.url);
-    await loadGuests(eventId);
-  }
-
-  async function rotateInvite(eventId: string, guestId: string) {
-    if (!window.confirm("El enlace anterior dejará de funcionar. ¿Quieres crear uno nuevo?")) return;
-    const result = await apiRequest<{ invite: { url: string } }>(`/api/events/${encodeURIComponent(eventId)}/invites/${encodeURIComponent(guestId)}/rotate`, { method: "POST" });
-    setInviteUrl(result.invite.url);
-    await loadGuests(eventId);
-  }
-
-  async function revokeInvite(eventId: string, guest: Guest) {
-    if (!window.confirm(`¿Revocar el enlace de ${guest.displayName}?`)) return;
-    await apiRequest<void>(`/api/events/${encodeURIComponent(eventId)}/invites/${encodeURIComponent(guest.id)}/revoke`, { method: "POST" });
-    setInviteUrl(null);
-    await loadGuests(eventId);
-  }
-
-  async function guestLogout() {
-    try {
-      await apiRequest<void>("/api/guest/logout", { method: "POST" });
-      setGuestAccess(null);
-      setGuestAccount(null);
-      setGuestAuthMode(true);
-      setGuestInviteToken(null);
-    } catch (caught) {
-      setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
-    }
-  }
-
-  function setGuestAccountResult(result: GuestAccountState) {
-    setGuestAccount(result);
-    setGuestAuthMode(true);
-    setGuestInviteToken(null);
-    const selected = result.memberships.find((membership) => membership.guestId === result.activeGuestId);
-    setGuestAccess(selected ? { guest: { id: selected.guestId, displayName: selected.displayName }, event: selected.event } : null);
-    if (window.location.pathname.startsWith("/invite/")) window.history.replaceState(null, "", "/");
-  }
-
-  async function selectGuestEvent(guestId: string) {
-    setError(null);
-    try {
-      const access = await apiRequest<GuestAccess>("/api/guest/account/select-event", {
-        method: "POST",
-        body: JSON.stringify({ guestId }),
-      });
-      setGuestAccess(access);
-      setGuestAccount((current) => current ? { ...current, activeGuestId: guestId } : current);
-    } catch (caught) {
-      setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
-    }
   }
 
   if (!ready) {
     return <main className="flex min-h-screen items-center justify-center px-5 text-sm text-stone-600">Cargando Momentia…</main>;
   }
 
-  if (publicGalleryToken) {
-    return (
-      <main className="min-h-screen px-4 py-8 sm:px-8 sm:py-12">
-        <section className="mx-auto max-w-5xl rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8">
-          <p className="text-sm font-semibold tracking-[0.2em] text-rose-700 uppercase">Momentia</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-stone-900">Álbum compartido</h1>
-          <p className="mt-2 text-sm text-stone-600">Las fotos de este evento se comparten mediante un enlace privado.</p>
-          <PhotoGallery endpoint={`/api/gallery/${encodeURIComponent(publicGalleryToken)}/photos`} title="Fotos del evento" />
-        </section>
-      </main>
-    );
-  }
-
   if (weddingInvitationToken) return <PublicWeddingInvitation token={weddingInvitationToken} />;
-
-  if (guestAccess) {
+  if (legacyInviteLink) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-8">
-        <section className="w-full max-w-xl rounded-3xl border border-stone-200 bg-white p-7 shadow-sm sm:p-10">
-          <p className="text-sm font-semibold tracking-[0.2em] text-rose-700 uppercase">Invitación privada</p>
-          <h1 className="mt-5 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">{guestAccess.event.name}</h1>
-          <p className="mt-3 text-stone-600">Hola, {guestAccess.guest.displayName}. Tu invitación está activa para este evento.</p>
-          {guestAccount && <div className="mt-5 flex flex-wrap gap-2">
-            <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => setGuestAccess(null)}>Mis eventos</button>
-            <span className="self-center text-xs text-stone-500">Cuenta: {guestAccount.account.email}</span>
-          </div>}
-          <GuestPhotoUploader />
-          <PhotoGallery endpoint="/api/guest/photos" title="Fotos del evento" />
-          {error && <p className="mt-4 text-sm text-rose-800" role="alert">{error}</p>}
-          <button className="mt-6 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => void guestLogout()}>Cerrar sesión</button>
+      <main className="flex min-h-screen items-center justify-center px-4 py-10">
+        <section className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-7 shadow-sm">
+          <p className="text-xs font-semibold tracking-[0.2em] text-rose-700 uppercase">Momentia</p>
+          <h1 className="mt-4 text-2xl font-semibold text-stone-900">Este QR individual ya no se usa</h1>
+          <p className="mt-2 text-sm leading-6 text-stone-600">Los invitados ya no necesitan una cuenta. Pide el QR vigente del evento para ver el álbum y compartir fotos.</p>
         </section>
       </main>
     );
   }
 
-  if (guestAccount) {
-    return <GuestAccountHome account={guestAccount} error={error} onSelect={selectGuestEvent} onLogout={() => void guestLogout()} />;
-  }
-
-  if (guestInviteToken || guestAuthMode) {
+  const eventSharePath = /^\/(?:event|gallery)\/[A-Za-z0-9_-]{43}$/.test(window.location.pathname);
+  if (sharedEvent) {
     return (
-      <GuestAccountForm
-        inviteToken={guestInviteToken}
-        onSuccess={setGuestAccountResult}
-        onOrganizerLogin={() => {
-          setGuestInviteToken(null);
-          setGuestAuthMode(false);
-          setError(null);
-          if (window.location.pathname.startsWith("/invite/")) window.history.replaceState(null, "", "/");
-        }}
-      />
+      <main className="min-h-screen bg-[#faf9f7] px-4 py-6 sm:px-8 sm:py-10">
+        <div className="mx-auto max-w-5xl">
+          <header className="flex items-center justify-between gap-4 border-b border-stone-200 pb-4">
+            <a className="text-xs font-semibold tracking-[0.2em] text-rose-700 uppercase" href="/">Momentia</a>
+            <span className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-stone-600">Álbum por QR · sin cuenta</span>
+          </header>
+          <section className="mt-7 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8">
+            <p className="text-xs font-semibold tracking-[0.18em] text-rose-700 uppercase">Evento</p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">{sharedEvent.name}</h1>
+            <p className="mt-2 text-sm text-stone-600">{formatDate(sharedEvent.eventDate)} · Comparte aquí las fotos del evento.</p>
+            <PhotoUploader eventId={sharedEvent.id} onUploaded={() => setSharedGalleryRevision((current) => current + 1)} />
+            <PhotoGallery key={`${sharedEvent.id}-${sharedGalleryRevision}`} endpoint={`/api/events/${encodeURIComponent(sharedEvent.id)}/visitor/photos`} title="Todas las fotos" />
+          </section>
+        </div>
+      </main>
     );
   }
+
+  if (eventSharePath) return <main className="flex min-h-screen items-center justify-center px-5"><p className="max-w-sm text-center text-sm text-rose-800" role="alert">{error ?? errorMessage("EVENT_ACCESS_NOT_FOUND")}</p></main>;
 
   if (!organizer) {
     return (
@@ -542,9 +378,6 @@ export default function App() {
               {mode === "register" ? "Inicia sesión" : mode === "login" ? "Regístrate" : "Inicia sesión"}
             </button>
           </p>
-          <button className="mt-4 w-full text-center text-sm font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={() => { setError(null); setNotice(null); setGuestAuthMode(true); }}>
-            ¿Tienes una invitación? Inicia sesión como invitado
-          </button>
         </section>
       </main>
     );
@@ -565,7 +398,7 @@ export default function App() {
           <div>
             <p className="text-sm font-semibold text-rose-700">Tu espacio</p>
             <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Tus eventos</h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600 sm:text-base">Organiza tus álbumes, invitados y recuerdos desde un solo lugar.</p>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600 sm:text-base">Crea tu álbum, comparte un QR y reúne los recuerdos del evento.</p>
           </div>
           <button
             className="inline-flex min-h-12 items-center justify-center rounded-xl bg-rose-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700"
@@ -582,7 +415,7 @@ export default function App() {
           <section id="new-event-form" className="mt-7 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
             <div className="mb-5">
               <h2 className="text-lg font-semibold text-stone-900">Crear evento</h2>
-              <p className="mt-1 text-sm text-stone-600">Añade los datos principales. Podrás configurar invitados y portada después.</p>
+              <p className="mt-1 text-sm text-stone-600">Añade los datos principales. Después podrás compartir el QR y subir fotos.</p>
             </div>
             <EventForm key={`new-${events.length}`} onSubmit={createEvent} submitLabel="Crear evento" />
           </section>
@@ -601,7 +434,7 @@ export default function App() {
               <div className="mt-5 rounded-3xl border border-dashed border-stone-300 bg-white/70 px-5 py-12 text-center">
                 <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-rose-50 text-xl text-rose-700" aria-hidden="true">✦</div>
                 <p className="mt-4 font-semibold text-stone-900">Aún no tienes eventos</p>
-                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-stone-600">Crea el primero para reunir las fotos y compartir un álbum privado con tus invitados.</p>
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-stone-600">Crea el primero para reunir las fotos y compartir un QR privado con tus invitados.</p>
                 {!showNewEventForm && <button className="mt-5 rounded-xl bg-rose-700 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-800" type="button" onClick={() => setShowNewEventForm(true)}>Crear mi primer evento</button>}
               </div>
             ) : (
@@ -627,18 +460,15 @@ export default function App() {
                             <p className="mt-2 text-sm text-stone-600">{formatDate(item.eventDate)}</p>
                           </div>
                           <span className="inline-flex w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-700">
-                            {item.privacy === "INVITE_ONLY" ? "Solo invitados" : "Galería con enlace"}
+                            {item.galleryLinkActive ? "QR activo" : "QR pendiente"}
                           </span>
                         </div>
                         <div className="mt-6 border-t border-stone-100 pt-5">
                           <p className="mb-3 text-xs font-semibold tracking-wide text-stone-500 uppercase">Administrar evento</p>
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
                             <button className="min-h-12 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50" type="button" onClick={() => setEditingId(item.id)}>Editar evento</button>
-                            <button className="min-h-12 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50" type="button" onClick={() => toggleEventGallery(item.id)}>
-                              {galleryEventId === item.id ? "Cerrar álbum" : "Ver álbum"}
-                            </button>
-                            <button className="min-h-12 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50" type="button" onClick={() => void toggleGuestManager(item.id)}>
-                              {guestEventId === item.id ? "Cerrar invitados" : "Invitados y QR"}
+                            <button className="min-h-12 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800 transition hover:bg-rose-100" type="button" onClick={() => toggleEventGallery(item.id)}>
+                              {galleryEventId === item.id ? "Cerrar panel" : "Álbum y QR"}
                             </button>
                             <button className="min-h-12 rounded-xl border border-[#c8b6a9] bg-[#faf7f2] px-4 py-3 text-sm font-medium text-[#73363b] transition hover:bg-[#f4ebe1]" type="button" onClick={() => toggleWeddingManager(item.id)}>
                               {weddingEventId === item.id ? "Cerrar invitación" : "Invitación de boda"}
@@ -650,20 +480,17 @@ export default function App() {
                         </div>
                       </div>
                     )}
-                    {guestEventId === item.id && (
-                      <div className="mt-6 border-t border-stone-200 pt-5">
-                        <GuestManager
-                          guests={guests}
-                          inviteUrl={inviteUrl}
-                          onCreate={(input) => createInvite(item.id, input)}
-                          onRotate={(guestId) => rotateInvite(item.id, guestId)}
-                          onRevoke={(guest) => revokeInvite(item.id, guest)}
-                        />
-                      </div>
-                    )}
                     {weddingEventId === item.id && <WeddingInvitationManager eventId={item.id} eventName={item.name} key={`wedding-${item.id}`} />}
                     {galleryEventId === item.id && (
                       <div className="mt-6 border-t border-stone-200 pt-5">
+                        <GalleryLinkManager
+                          active={item.galleryLinkActive}
+                          url={galleryLink?.eventId === item.id ? galleryLink.url : null}
+                          onCreate={() => createGalleryLink(item.id)}
+                          onRevoke={() => revokeGalleryLink(item.id)}
+                        />
+                        <div className="my-6 border-t border-stone-100" />
+                        <PhotoUploader eventId={item.id} owner onUploaded={() => setGalleryRevision((current) => current + 1)} />
                         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                           <div>
                             <h4 className="font-semibold text-stone-900">Administrar álbum</h4>
@@ -672,7 +499,7 @@ export default function App() {
                           <button className="rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800" type="button" onClick={() => downloadAlbum(item.id)}>Descargar álbum ZIP</button>
                         </div>
                         <PhotoGallery
-                          key={item.id}
+                          key={`${item.id}-${galleryRevision}`}
                           endpoint={`/api/events/${encodeURIComponent(item.id)}/photos`}
                           title="Fotos del evento"
                           manager={{
@@ -681,16 +508,6 @@ export default function App() {
                             onSetHidden: (photoId, hidden) => setPhotoHidden(item.id, photoId, hidden),
                             onDelete: (photoId) => deletePhoto(item.id, photoId),
                           }}
-                        />
-                      </div>
-                    )}
-                    {item.privacy === "GALLERY_LINK" && (
-                      <div className="mt-6 border-t border-stone-200 pt-5">
-                        <GalleryLinkManager
-                          active={item.galleryLinkActive}
-                          url={galleryLink?.eventId === item.id ? galleryLink.url : null}
-                          onCreate={() => createGalleryLink(item.id)}
-                          onRevoke={() => revokeGalleryLink(item.id)}
                         />
                       </div>
                     )}
@@ -704,14 +521,29 @@ export default function App() {
   );
 }
 
-function GuestPhotoUploader() {
+function PhotoUploader({ eventId, owner = false, onUploaded }: { eventId: string; owner?: boolean; onUploaded?: () => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [remaining, setRemaining] = useState<number | null>(null);
   const busyRef = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
+  const endpoint = owner
+    ? `/api/events/${encodeURIComponent(eventId)}/photos`
+    : `/api/events/${encodeURIComponent(eventId)}/visitor/photos`;
+
+  useEffect(() => {
+    if (owner) return;
+    let active = true;
+    void apiRequest<{ remaining: number }>(`${endpoint}/quota`).then((result) => {
+      if (active) setRemaining(result.remaining);
+    }).catch((caught: unknown) => {
+      if (active) setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+    });
+    return () => { active = false; };
+  }, [endpoint, owner]);
 
   async function uploadFiles(selectedFiles: File[]) {
     const batch = selectedFiles.slice(0, 10);
@@ -723,7 +555,7 @@ function GuestPhotoUploader() {
     let uploads: Array<{ id: string; uploadUrl: string; headers: Record<string, string> }> = [];
     const completed = new Set<string>();
     try {
-      const reservation = await apiRequest<{ uploads: typeof uploads }>("/api/guest/photos/uploads", {
+      const reservation = await apiRequest<{ uploads: typeof uploads }>(`${endpoint}/uploads`, {
         method: "POST",
         body: JSON.stringify({
           photos: batch.map((file) => ({ originalName: file.name, contentType: file.type, sizeBytes: file.size })),
@@ -733,15 +565,20 @@ function GuestPhotoUploader() {
       for (const [index, upload] of uploads.entries()) {
         const result = await fetch(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: batch[index] });
         if (!result.ok) throw new Error("PHOTO_STORAGE_UNAVAILABLE");
-        await apiRequest(`/api/guest/photos/${encodeURIComponent(upload.id)}/complete`, { method: "POST" });
+        await apiRequest(`${endpoint}/${encodeURIComponent(upload.id)}/complete`, { method: "POST" });
         completed.add(upload.id);
         setStatus(`Foto ${index + 1} de ${uploads.length} guardada.`);
       }
       setFiles([]);
       setStatus(`Listo: ${uploads.length} ${uploads.length === 1 ? "foto guardada" : "fotos guardadas"}.`);
+      onUploaded?.();
+      if (!owner) {
+        const quota = await apiRequest<{ remaining: number }>(`${endpoint}/quota`);
+        setRemaining(quota.remaining);
+      }
     } catch (caught) {
       await Promise.all(uploads.filter((upload) => !completed.has(upload.id)).map((upload) =>
-        apiRequest<void>(`/api/guest/photos/${encodeURIComponent(upload.id)}/cancel`, { method: "POST" }).catch(() => undefined),
+        apiRequest<void>(`${endpoint}/${encodeURIComponent(upload.id)}/cancel`, { method: "POST" }).catch(() => undefined),
       ));
       setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     } finally {
@@ -757,193 +594,42 @@ function GuestPhotoUploader() {
     void uploadFiles(files);
   }
 
+  const quotaReached = !owner && remaining === 0;
   return (
-    <section className="mt-6 rounded-2xl bg-stone-50 p-4 sm:p-5" aria-labelledby="guest-upload-title">
-      <h2 id="guest-upload-title" className="font-semibold text-stone-900">Comparte tus fotos</h2>
-      <p className="mt-1 text-sm leading-5 text-stone-600">Puedes compartir hasta 30 fotos para este evento. En móvil, toma una foto y se cargará automáticamente; también puedes elegir hasta 10 fotos de tu galería.</p>
-      <button
-        className="mt-4 w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-        type="button"
-        onClick={() => cameraInput.current?.click()}
-        disabled={busy}
-      >
+    <section className="mt-6 rounded-2xl bg-stone-50 p-4 sm:p-5" aria-labelledby={`upload-title-${eventId}`}>
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 id={`upload-title-${eventId}`} className="font-semibold text-stone-900">{owner ? "Agrega tus fotos" : "Comparte tus fotos"}</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-5 text-stone-600">{owner
+            ? "Como organizador puedes subir fotos directamente al álbum."
+            : "No necesitas cuenta. Toma una foto o elige imágenes de tu galería; este navegador puede aportar hasta 30 fotos al evento."}</p>
+        </div>
+        {!owner && remaining !== null && <span className="mt-2 inline-flex w-fit rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-stone-700">{remaining} de 30 disponibles</span>}
+      </div>
+      <button className="mt-4 w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto" type="button" onClick={() => cameraInput.current?.click()} disabled={busy || quotaReached}>
         {busy ? "Subiendo…" : "Tomar foto"}
       </button>
-      <input
-        className="sr-only"
-        type="file"
-        ref={cameraInput}
-        accept="image/jpeg,image/png,image/webp"
-        capture="environment"
-        aria-label="Tomar una foto con la cámara trasera"
-        disabled={busy}
-        onChange={(event) => {
-          const captured = event.currentTarget.files?.[0];
-          if (captured) void uploadFiles([captured]);
-        }}
-      />
+      <input className="sr-only" type="file" ref={cameraInput} accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Tomar una foto con la cámara trasera" disabled={busy || quotaReached} onChange={(event) => {
+        const captured = event.currentTarget.files?.[0];
+        if (captured) void uploadFiles([captured]);
+      }} />
       <form className="mt-4 space-y-3" onSubmit={uploadSelected}>
         <label className="block text-sm font-medium text-stone-700">
           Elige fotos de tu galería
-          <input
-            className="mt-1.5 block w-full rounded-xl border border-stone-300 bg-white px-3 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-rose-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-rose-800"
-            type="file"
-            ref={fileInput}
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            disabled={busy}
-            onChange={(event) => {
-              const selected = Array.from(event.currentTarget.files ?? []);
-              setFiles(selected.slice(0, 10));
-              setStatus(null);
-              setError(selected.length > 10 ? "La tanda se limitó a las primeras 10 fotos." : null);
-            }}
-          />
+          <input className="mt-1.5 block w-full rounded-xl border border-stone-300 bg-white px-3 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-rose-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-rose-800" type="file" ref={fileInput} accept="image/jpeg,image/png,image/webp" multiple disabled={busy || quotaReached} onChange={(event) => {
+            const selected = Array.from(event.currentTarget.files ?? []);
+            setFiles(selected.slice(0, 10));
+            setStatus(null);
+            setError(selected.length > 10 ? "La tanda se limitó a las primeras 10 fotos." : null);
+          }} />
         </label>
         {files.length > 0 && <p className="text-xs text-stone-600">{files.length} {files.length === 1 ? "foto seleccionada" : "fotos seleccionadas"}</p>}
         {error && <p className="text-sm text-rose-800" role="alert">{error}</p>}
         {status && <p className="text-sm text-emerald-800" role="status" aria-live="polite">{status}</p>}
-        <button className="w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto" type="submit" disabled={busy || files.length === 0}>
-          {busy ? "Subiendo…" : "Subir fotos"}
-        </button>
+        {quotaReached && <p className="text-sm text-stone-600">Este navegador ya llegó al límite de 30 fotos para el evento.</p>}
+        <button className="w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto" type="submit" disabled={busy || files.length === 0 || quotaReached}>{busy ? "Subiendo…" : "Subir fotos"}</button>
       </form>
     </section>
-  );
-}
-
-function GuestAccountForm({
-  inviteToken,
-  onSuccess,
-  onOrganizerLogin,
-}: {
-  inviteToken: string | null;
-  onSuccess: (result: GuestAccountState) => void;
-  onOrganizerLogin: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") ?? "");
-    const password = String(form.get("password") ?? "");
-    try {
-      const result = inviteToken
-        ? await apiRequest<GuestAccountState>("/api/guest/account/accept-invite", {
-          method: "POST",
-          body: JSON.stringify({
-            token: inviteToken,
-            email,
-            password,
-            displayName: String(form.get("displayName") ?? "").trim(),
-          }),
-        })
-        : await apiRequest<GuestAccountState>("/api/guest/account/login", {
-          method: "POST",
-          body: JSON.stringify({ email, password }),
-        });
-      onSuccess(result);
-    } catch (caught) {
-      const code = caught instanceof Error ? caught.message : "REQUEST_FAILED";
-      setError(errorMessage(code));
-      if (code === "GUEST_ACCOUNT_EXISTS") setNotice("Vuelve a enviar el formulario con la contraseña que ya usas; así se agregará el evento a tu cuenta.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-rose-50/70 via-stone-50 to-stone-100 px-4 py-8 sm:px-8">
-      <section className="w-full max-w-md rounded-[2rem] border border-white bg-white p-6 shadow-[0_24px_70px_-36px_rgba(91,35,48,0.3)] sm:p-9">
-        <p className="text-xs font-semibold tracking-[0.24em] text-rose-700 uppercase">Momentia · Invitados</p>
-        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-stone-950">
-          {inviteToken ? "Únete al álbum" : "Qué bueno verte"}
-        </h1>
-        <p className="mt-3 text-sm leading-6 text-stone-600">
-          {inviteToken
-            ? "Acepta esta invitación y crea tu cuenta. Después podrás volver a todos tus eventos con el mismo correo y contraseña."
-            : "Entra a tu cuenta para volver a los eventos a los que te invitaron."}
-        </p>
-        <form className="mt-7 space-y-4" onSubmit={submit}>
-          {inviteToken && <label className="block text-sm font-medium text-stone-700">
-            Tu nombre <span className="font-normal text-stone-500">(solo si es tu primera vez)</span>
-            <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" name="displayName" autoComplete="name" maxLength={80} />
-          </label>}
-          <label className="block text-sm font-medium text-stone-700">
-            Correo electrónico
-            <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="email" name="email" autoComplete="email" maxLength={254} required />
-          </label>
-          <label className="block text-sm font-medium text-stone-700">
-            Contraseña
-            <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="password" name="password" autoComplete="current-password" minLength={inviteToken ? 12 : 1} maxLength={128} required />
-            {inviteToken && <span className="mt-1 block text-xs font-normal text-stone-500">Si ya tienes cuenta, usa esa contraseña. Para una cuenta nueva, crea una de 12 caracteres o más.</span>}
-          </label>
-          {error && <p className="rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-800" role="alert">{error}</p>}
-          {notice && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900" role="status">{notice}</p>}
-          <button className="w-full rounded-xl bg-rose-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:opacity-60" type="submit" disabled={busy}>
-            {busy ? "Un momento…" : inviteToken ? "Aceptar invitación" : "Iniciar sesión"}
-          </button>
-        </form>
-        <button className="mt-5 w-full text-center text-sm font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={onOrganizerLogin}>
-          Soy organizador
-        </button>
-      </section>
-    </main>
-  );
-}
-
-function GuestAccountHome({
-  account,
-  error,
-  onSelect,
-  onLogout,
-}: {
-  account: GuestAccountState;
-  error: string | null;
-  onSelect: (guestId: string) => void;
-  onLogout: () => void;
-}) {
-  return (
-    <main className="min-h-screen bg-gradient-to-b from-rose-50/70 via-stone-50 to-stone-100 px-4 py-7 sm:px-8 sm:py-10">
-      <div className="mx-auto max-w-3xl">
-        <header className="flex items-center justify-between gap-4">
-          <a className="text-xs font-semibold tracking-[0.22em] text-rose-700 uppercase" href="/">Momentia</a>
-          <button className="rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={onLogout}>Cerrar sesión</button>
-        </header>
-        <section className="mt-12">
-          <p className="text-sm font-semibold text-rose-700">Tu cuenta de invitado</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-950 sm:text-4xl">Tus eventos</h1>
-          <p className="mt-3 text-sm text-stone-600">Hola, {account.account.displayName}. Con esta cuenta puedes volver a tus álbumes sin pedir otro enlace.</p>
-          {error && <p className="mt-5 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{error}</p>}
-          {account.memberships.length === 0 ? (
-            <div className="mt-6 rounded-3xl border border-dashed border-stone-300 bg-white/70 px-5 py-10 text-center">
-              <p className="font-semibold text-stone-900">Todavía no tienes eventos</p>
-              <p className="mt-2 text-sm text-stone-600">Cuando aceptes una invitación, aparecerá aquí.</p>
-            </div>
-          ) : (
-            <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-              {account.memberships.map((membership) => (
-                <li key={membership.guestId}>
-                  <button className="group flex min-h-44 w-full flex-col justify-between rounded-3xl border border-white bg-white p-5 text-left shadow-[0_16px_45px_-34px_rgba(91,35,48,0.45)] transition hover:-translate-y-0.5 hover:border-rose-200 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600" type="button" onClick={() => onSelect(membership.guestId)}>
-                    <span className="flex size-10 items-center justify-center rounded-2xl bg-rose-100 text-lg text-rose-700" aria-hidden="true">✦</span>
-                    <span className="mt-6 block">
-                      <span className="block text-lg font-semibold tracking-tight text-stone-900">{membership.event.name}</span>
-                      <span className="mt-1 block text-sm text-stone-500">{formatDate(membership.event.eventDate)}</span>
-                    </span>
-                    <span className="mt-4 text-sm font-semibold text-rose-700">Abrir álbum <span aria-hidden="true">→</span></span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-    </main>
   );
 }
 
@@ -1000,14 +686,14 @@ function GalleryLinkManager({
 
   return (
     <section aria-label="Enlace de galería">
-      <h3 className="font-semibold text-stone-900">Enlace de solo lectura</h3>
-      <p className="mt-1 text-sm leading-5 text-stone-600">Cualquier persona que tenga este enlace puede ver el álbum. Para subir fotos, cada persona necesita una invitación individual.</p>
-      {active && !url && <p className="mt-2 text-sm text-amber-800">Hay un enlace activo que ya no se puede volver a mostrar. Genera uno nuevo para compartirlo.</p>}
+      <h3 className="font-semibold text-stone-900">QR del evento</h3>
+      <p className="mt-1 text-sm leading-5 text-stone-600">Cualquier persona con el QR puede ver el álbum y subir hasta 30 fotos desde su navegador. No necesita crear una cuenta. Al renovar el QR, el anterior deja de funcionar.</p>
+      {active && !url && <p className="mt-2 text-sm text-amber-800">El QR está activo, pero por seguridad el enlace completo solo se muestra al crearlo. Puedes renovarlo para generar uno nuevo.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60" type="button" onClick={() => void create()} disabled={busy}>
-          {busy ? "Procesando…" : active ? "Generar enlace nuevo" : "Crear enlace"}
+          {busy ? "Procesando…" : active ? "Renovar QR" : "Crear QR"}
         </button>
-        {active && <button className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60" type="button" onClick={() => void revoke()} disabled={busy}>Revocar enlace</button>}
+        {active && <button className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60" type="button" onClick={() => void revoke()} disabled={busy}>Revocar QR</button>}
       </div>
       {message && <p className="mt-3 text-sm text-stone-700" role="status">{message}</p>}
       {url && (
@@ -1016,9 +702,12 @@ function GalleryLinkManager({
             <QRCodeSVG value={url} size={164} level="M" marginSize={2} title="Código QR del enlace de galería" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-stone-900">Enlace para compartir</p>
+            <p className="text-sm font-semibold text-stone-900">QR listo para compartir</p>
             <code className="mt-2 block break-all text-xs leading-5 text-stone-600">{url}</code>
-            <button className="mt-3 rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void copy()}>Copiar enlace</button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void copy()}>Copiar enlace</button>
+              <a className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" href={url} target="_blank" rel="noreferrer">Probar QR</a>
+            </div>
           </div>
         </div>
       )}
@@ -1041,18 +730,16 @@ function EventForm({
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState(initial?.name ?? "");
   const [eventDate, setEventDate] = useState(initial?.eventDate.slice(0, 10) ?? today());
-  const [privacy, setPrivacy] = useState<EventPrivacy>(initial?.privacy ?? "INVITE_ONLY");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ name, eventDate, privacy });
+      await onSubmit({ name, eventDate });
       if (!initial) {
         setName("");
         setEventDate(today());
-        setPrivacy("INVITE_ONLY");
       }
     } catch {
       setError("No pudimos guardar el evento. Revisa los datos e inténtalo otra vez.");
@@ -1071,13 +758,6 @@ function EventForm({
         Fecha
         <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} required />
       </label>
-      <label className="block text-sm font-medium text-stone-700">
-        Privacidad de la galería
-        <select className="mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" value={privacy} onChange={(event) => setPrivacy(event.target.value as EventPrivacy)}>
-          <option value="INVITE_ONLY">Solo invitados</option>
-          <option value="GALLERY_LINK">Acceso con enlace</option>
-        </select>
-      </label>
       {error && <p className="text-sm text-rose-800" role="alert">{error}</p>}
       <div className="flex gap-2">
         <button className="flex-1 rounded-xl bg-rose-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:opacity-60" type="submit" disabled={busy}>
@@ -1086,126 +766,6 @@ function EventForm({
         {onCancel && <button className="rounded-xl border border-stone-300 px-4 py-3.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={onCancel}>Cancelar</button>}
       </div>
     </form>
-  );
-}
-
-function GuestManager({
-  guests,
-  inviteUrl,
-  onCreate,
-  onRotate,
-  onRevoke,
-}: {
-  guests: Guest[];
-  inviteUrl: string | null;
-  onCreate: (input: { displayName: string; email?: string }) => Promise<void>;
-  onRotate: (guestId: string) => Promise<void>;
-  onRevoke: (guest: Guest) => Promise<void>;
-}) {
-  const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setMessage(null);
-    try {
-      await onCreate({ displayName, ...(email.trim() ? { email: email.trim() } : {}) });
-      setDisplayName("");
-      setEmail("");
-      setMessage("Invitación creada. El enlace completo solo se muestra esta vez.");
-    } catch (caught) {
-      setMessage(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function copyInvite() {
-    if (!inviteUrl) return;
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setMessage("Enlace copiado.");
-    } catch {
-      setMessage("No se pudo copiar automáticamente. Puedes seleccionar el enlace.");
-    }
-  }
-
-  async function rotateGuestInvite(guestId: string) {
-    setMessage(null);
-    try {
-      await onRotate(guestId);
-      setMessage("Enlace rotado. El QR nuevo reemplaza al anterior.");
-    } catch (caught) {
-      setMessage(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
-    }
-  }
-
-  async function revokeGuestInvite(guest: Guest) {
-    setMessage(null);
-    try {
-      await onRevoke(guest);
-      setMessage("Invitación revocada.");
-    } catch (caught) {
-      setMessage(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
-    }
-  }
-
-  return (
-    <section aria-label="Invitaciones del evento">
-      <h3 className="text-base font-semibold text-stone-900">Invitados</h3>
-      <p className="mt-1 text-sm leading-5 text-stone-600">Cada persona recibe un enlace y QR propios. Al abrirlo crea o vincula una cuenta y luego puede volver sin pedir otro enlace. Si asignas un correo, deberá usar ese mismo para aceptar.</p>
-      <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
-        <label className="text-sm font-medium text-stone-700">
-          Nombre de la persona
-          <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3 py-2.5 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={80} required />
-        </label>
-        <label className="text-sm font-medium text-stone-700">
-          Correo (opcional)
-          <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3 py-2.5 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} />
-        </label>
-        <button className="rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60 sm:col-span-2" type="submit" disabled={busy}>
-          {busy ? "Creando…" : "Crear invitación individual"}
-        </button>
-      </form>
-      {message && <p className="mt-3 text-sm text-stone-700" role="status">{message}</p>}
-
-      {inviteUrl && (
-        <div className="mt-4 flex flex-col items-start gap-4 rounded-2xl bg-stone-50 p-4 sm:flex-row sm:items-center">
-          <div className="rounded-xl bg-white p-3">
-            <QRCodeSVG value={inviteUrl} size={164} level="M" marginSize={2} title="Código QR de invitación individual" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-stone-900">Enlace privado</p>
-            <code className="mt-2 block break-all text-xs leading-5 text-stone-600">{inviteUrl}</code>
-            <button className="mt-3 rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void copyInvite()}>Copiar enlace</button>
-          </div>
-        </div>
-      )}
-
-      <ul className="mt-5 divide-y divide-stone-200">
-        {guests.map((guest) => {
-          const active = !guest.revokedAt && guest.inviteLinks.length > 0;
-          const linked = guest.guestAccount !== null;
-          return (
-            <li key={guest.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-stone-900">{guest.displayName}</p>
-                {guest.email && <p className="truncate text-xs text-stone-500">{guest.email}</p>}
-                <p className={`mt-1 text-xs ${linked ? "text-emerald-700" : active ? "text-amber-700" : "text-stone-500"}`}>{linked ? "Cuenta vinculada" : active ? "Invitación pendiente" : "Sin invitación activa"}</p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                {(!linked || !active) && <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void rotateGuestInvite(guest.id)}>{linked ? "Reactivar acceso" : active ? "Rotar enlace" : "Crear enlace"}</button>}
-                {active && <button className="rounded-xl px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50" type="button" onClick={() => void revokeGuestInvite(guest)}>Revocar</button>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      {guests.length === 0 && <p className="mt-4 text-sm text-stone-500">Aún no hay invitaciones para este evento.</p>}
-    </section>
   );
 }
 

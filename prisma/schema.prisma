@@ -7,11 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum EventPrivacy {
-  INVITE_ONLY
-  GALLERY_LINK
-}
-
 enum PhotoStatus {
   RESERVED
   READY
@@ -33,6 +28,7 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   events       Event[]
+  uploadedPhotos Photo[] @relation("OwnerPhotoUploads")
   sessions     Session[]
   passwordResetTokens PasswordResetToken[]
 }
@@ -76,7 +72,6 @@ model Event {
   owner            User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name             String
   eventDate        DateTime     @db.Date
-  privacy          EventPrivacy @default(INVITE_ONLY)
   galleryTokenHash String?      @unique
   coverPhotoId     String?      @unique
   coverPhoto       Photo?       @relation("EventCover", fields: [coverPhotoId], references: [id], onDelete: SetNull)
@@ -95,24 +90,21 @@ model Guest {
   id                  String       @id @default(cuid())
   eventId             String
   event               Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  guestAccountId      String?
-  guestAccount        GuestAccount? @relation(fields: [guestAccountId], references: [id], onDelete: SetNull)
   invitationGroupId   String?
   invitationGroup     InvitationGroup? @relation(fields: [invitationGroupId], references: [id], onDelete: SetNull)
   displayName         String
   email               String?
   reservedPhotoCount  Int          @default(0)
   acceptedPhotoCount  Int          @default(0)
+  anonymousAccess     Boolean      @default(false)
   createdAt           DateTime     @default(now())
   revokedAt           DateTime?
-  inviteLinks         InviteLink[]
+  visitorSessions     VisitorSession[]
   photos              Photo[]
-  activeSessions      GuestAccountSession[] @relation("GuestActiveSession")
 
   @@unique([eventId, email])
-  @@index([guestAccountId])
   @@index([invitationGroupId])
-  @@index([eventId])
+  @@index([eventId, anonymousAccess])
 }
 
 model WeddingInvitationSettings {
@@ -159,52 +151,15 @@ model InvitationGroup {
   @@index([eventId, rsvpStatus])
 }
 
-model GuestAccount {
-  id           String                @id @default(cuid())
-  email        String                @unique
-  passwordHash String
-  displayName  String
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
-  guests       Guest[]
-  sessions     GuestAccountSession[]
-}
-
-model GuestAccountSession {
-  id           String       @id @default(cuid())
-  accountId    String
-  account      GuestAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  activeGuestId String?
-  activeGuest  Guest?       @relation("GuestActiveSession", fields: [activeGuestId], references: [id], onDelete: SetNull)
-  tokenHash    String       @unique
-  createdAt    DateTime     @default(now())
-  expiresAt    DateTime
-
-  @@index([accountId, expiresAt])
-  @@index([activeGuestId])
-  @@index([expiresAt])
-}
-
-model InviteLink {
-  id        String    @id @default(cuid())
+model VisitorSession {
+  id        String   @id @default(cuid())
   guestId   String
-  guest     Guest     @relation(fields: [guestId], references: [id], onDelete: Cascade)
-  tokenHash String    @unique
-  expiresAt DateTime?
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
-  sessions  GuestSession[]
-}
+  guest     Guest    @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
 
-model GuestSession {
-  id           String     @id @default(cuid())
-  inviteLinkId String
-  inviteLink   InviteLink @relation(fields: [inviteLinkId], references: [id], onDelete: Cascade)
-  tokenHash    String     @unique
-  createdAt    DateTime   @default(now())
-  expiresAt    DateTime
-
-  @@index([inviteLinkId, expiresAt])
+  @@index([guestId, expiresAt])
   @@index([expiresAt])
 }
 
@@ -212,8 +167,10 @@ model Photo {
   id           String      @id @default(cuid())
   eventId      String
   event        Event       @relation("EventPhotos", fields: [eventId], references: [id], onDelete: Cascade)
-  guestId      String
-  guest        Guest       @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  guestId      String?
+  guest        Guest?      @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  uploaderUserId String?
+  uploaderUser User?       @relation("OwnerPhotoUploads", fields: [uploaderUserId], references: [id], onDelete: SetNull)
   objectKey    String      @unique
   originalName String
   contentType  String
@@ -231,4 +188,5 @@ model Photo {
   @@index([eventId, status, createdAt])
   @@index([eventId, status, hiddenAt, uploadedAt])
   @@index([guestId, status])
+  @@index([uploaderUserId, status])
 }

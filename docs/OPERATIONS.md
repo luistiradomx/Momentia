@@ -9,7 +9,7 @@ La API aplica límites por IP con contadores compartidos en PostgreSQL:
 | Flujo | Límite inicial |
 | --- | --- |
 | Registro e inicio de sesión | 10 en 15 minutos |
-| Canje de invitación por sesión de invitado | 20 en 15 minutos |
+| Acceso anónimo por QR de evento | 80 en 15 minutos |
 | Crear, editar o archivar eventos | 30 en 15 minutos |
 | Crear, rotar o revocar invitaciones | 40 en 15 minutos |
 | Crear o revocar enlaces de galería | 20 en 15 minutos |
@@ -26,9 +26,9 @@ Las respuestas API llevan `Cache-Control: no-store`, `X-Content-Type-Options: no
 ## Sesiones y enlaces
 
 - Sesión de organizador: 14 días; cookie `HttpOnly`, `SameSite=Lax`, `Secure` en producción.
-- Sesión de invitado: hasta 12 horas y nunca más que la expiración de su invitación.
+- Sesión anónima de foto: 14 días por evento; la rotación o revocación del QR la invalida antes.
 - Un proceso periódico elimina sesiones vencidas cada hora; las reservas de carga vencidas se barren cada minuto.
-- Las invitaciones no caducan automáticamente en esta versión; el organizador puede revocarlas o rotarlas.
+- El QR de fotos no caduca automáticamente en esta versión; el organizador lo puede revocar o rotar. Los QR de invitación de boda tienen ciclo de vida independiente.
 - Las URLs firmadas de R2 duran hasta 15 minutos según configuración; el valor predeterminado es 5 minutos.
 
 ## Restablecer contraseña en desarrollo local

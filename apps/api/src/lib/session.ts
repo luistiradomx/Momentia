@@ -4,8 +4,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const SESSION_COOKIE = "momentia_session";
 export const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-export const GUEST_SESSION_COOKIE = "momentia_guest_session";
-export const GUEST_SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const VISITOR_SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const SCRYPT_COST = 32_768;
 const SCRYPT_KEY_LENGTH = 64;
 
@@ -63,33 +62,6 @@ export async function persistSession(
   });
 }
 
-export async function persistGuestSession(
-  prisma: Pick<PrismaClient, "guestSession">,
-  inviteLinkId: string,
-  token: string,
-  expiresAt: Date,
-): Promise<void> {
-  await prisma.guestSession.create({
-    data: { inviteLinkId, tokenHash: hashSessionToken(token), expiresAt },
-  });
-}
-
-export async function persistGuestAccountSession(
-  prisma: Pick<PrismaClient, "guestAccountSession">,
-  accountId: string,
-  activeGuestId: string | null,
-  token: string,
-): Promise<void> {
-  await prisma.guestAccountSession.create({
-    data: {
-      accountId,
-      activeGuestId,
-      tokenHash: hashSessionToken(token),
-      expiresAt: new Date(Date.now() + GUEST_SESSION_TTL_MS),
-    },
-  });
-}
-
 function readCookieToken(request: Request, cookieName: string): string | null {
   const cookieHeader = request.headers.cookie;
   if (!cookieHeader) return null;
@@ -103,8 +75,12 @@ export function readSessionToken(request: Request): string | null {
   return readCookieToken(request, SESSION_COOKIE);
 }
 
-export function readGuestSessionToken(request: Request): string | null {
-  return readCookieToken(request, GUEST_SESSION_COOKIE);
+function visitorCookieName(eventId: string): string {
+  return `momentia_event_${eventId}`;
+}
+
+export function readVisitorSessionToken(request: Request, eventId: string): string | null {
+  return readCookieToken(request, visitorCookieName(eventId));
 }
 
 function setCookie(response: Response, name: string, token: string, maxAge: number, secure: boolean): void {
@@ -123,8 +99,8 @@ export function setSessionCookie(response: Response, token: string, secure: bool
   setCookie(response, SESSION_COOKIE, token, SESSION_TTL_MS, secure);
 }
 
-export function setGuestSessionCookie(response: Response, token: string, secure: boolean): void {
-  setCookie(response, GUEST_SESSION_COOKIE, token, GUEST_SESSION_TTL_MS, secure);
+export function setVisitorSessionCookie(response: Response, eventId: string, token: string, secure: boolean): void {
+  setCookie(response, visitorCookieName(eventId), token, VISITOR_SESSION_TTL_MS, secure);
 }
 
 function clearCookie(response: Response, name: string, secure: boolean): void {
@@ -142,8 +118,4 @@ function clearCookie(response: Response, name: string, secure: boolean): void {
 
 export function clearSessionCookie(response: Response, secure: boolean): void {
   clearCookie(response, SESSION_COOKIE, secure);
-}
-
-export function clearGuestSessionCookie(response: Response, secure: boolean): void {
-  clearCookie(response, GUEST_SESSION_COOKIE, secure);
 }

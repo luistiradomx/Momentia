@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { PhotoStorage } from "./photo-storage.js";
 
-type ReservationRow = { id: string; guestId: string; objectKey: string };
+type ReservationRow = { id: string; guestId: string | null; objectKey: string };
 
 async function releaseRows(
   prisma: PrismaClient,
@@ -65,10 +65,14 @@ export async function releaseExpiredPhotoReservations(
     },
     orderBy: { reservationExpiresAt: "asc" },
     take: 250,
-    select: { id: true, guestId: true },
+    select: { id: true, guestId: true, uploaderUserId: true },
   });
   const grouped = new Map<string, string[]>();
-  for (const row of expired) grouped.set(row.guestId, [...(grouped.get(row.guestId) ?? []), row.id]);
+  const ownerGrouped = new Map<string, string[]>();
+  for (const row of expired) {
+    if (row.guestId) grouped.set(row.guestId, [...(grouped.get(row.guestId) ?? []), row.id]);
+    else if (row.uploaderUserId) ownerGrouped.set(row.uploaderUserId, [...(ownerGrouped.get(row.uploaderUserId) ?? []), row.id]);
+  }
 
   let totalReleased = 0;
   for (const [ownerGuestId, photoIds] of grouped) {
@@ -77,6 +81,18 @@ export async function releaseExpiredPhotoReservations(
       ownerGuestId,
       Prisma.sql`"id" IN (${Prisma.join(photoIds)}) AND "reservationExpiresAt" <= ${now}`,
     );
+    totalReleased += released.length;
+    await deleteObjects(storage, released);
+  }
+  for (const [ownerId, photoIds] of ownerGrouped) {
+    const released = await prisma.$transaction((transaction) => transaction.$queryRaw<ReservationRow[]>(Prisma.sql`
+      UPDATE "Photo"
+      SET "status" = 'FAILED'
+      WHERE "uploaderUserId" = ${ownerId} AND "guestId" IS NULL
+        AND "status" = 'RESERVED' AND "reservationExpiresAt" <= ${now}
+        AND "id" IN (${Prisma.join(photoIds)})
+      RETURNING "id", "guestId", "objectKey"
+    `));
     totalReleased += released.length;
     await deleteObjects(storage, released);
   }

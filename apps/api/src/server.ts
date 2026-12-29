@@ -60,7 +60,7 @@ async function cleanExpiredSessions() {
     const now = new Date();
     await Promise.all([
       prisma.session.deleteMany({ where: { expiresAt: { lte: now } } }),
-      prisma.guestSession.deleteMany({ where: { expiresAt: { lte: now } } }),
+      prisma.visitorSession.deleteMany({ where: { expiresAt: { lte: now } } }),
       prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lte: now } } }),
       prisma.rateLimitCounter.deleteMany({ where: { expiresAt: { lte: now } } }),
     ]);

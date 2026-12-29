@@ -34,14 +34,11 @@ type FamilyGroup = {
     displayName: string;
     email: string | null;
     revokedAt: string | null;
-    guestAccount: { id: string } | null;
-    inviteLinks: Array<{ id: string }>;
   }>;
 };
 type NewGroupResult = {
   group: Pick<FamilyGroup, "id" | "familyName" | "contactName" | "contactEmail" | "contactPhone"> & { guests: Array<{ id: string; displayName: string; email: string | null }> };
   invitationUrl: string;
-  photoInvitations: Array<{ guestId: string; displayName: string; url: string }>;
 };
 type GuestEditorRow = { id?: string; displayName: string; email: string; active: boolean };
 type FamilyEditorDraft = {
@@ -51,7 +48,6 @@ type FamilyEditorDraft = {
   contactPhone: string;
   guests: GuestEditorRow[];
 };
-type FreshPhotoInvitations = { groupId: string; invitations: Array<{ guestId: string; displayName: string; url: string }> };
 type PublicInvitation = {
   familyName: string;
   guests: string[];
@@ -145,11 +141,9 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
   const [notice, setNotice] = useState<string | null>(null);
   const [newGroup, setNewGroup] = useState<NewGroupResult | null>(null);
   const [rotatedFamilyUrl, setRotatedFamilyUrl] = useState<{ groupId: string; url: string } | null>(null);
-  const [rotatedPhotoUrl, setRotatedPhotoUrl] = useState<{ guestId: string; url: string } | null>(null);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<FamilyEditorDraft | null>(null);
   const [savingGroupId, setSavingGroupId] = useState<string | null>(null);
-  const [freshPhotoInvitations, setFreshPhotoInvitations] = useState<FreshPhotoInvitations | null>(null);
   const [familyName, setFamilyName] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -235,7 +229,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
       setContactPhone("");
       setMembers([{ displayName: "", email: "" }]);
       await loadGroups();
-      setNotice("Familia agregada. Guarda o comparte sus QRs; los enlaces personales se muestran una sola vez.");
+      setNotice("Familia agregada. Comparte su invitación de boda; el QR del álbum del evento se administra por separado.");
     } catch (caught) {
       setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     } finally {
@@ -255,20 +249,8 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
     }
   }
 
-  async function rotatePhotoLink(group: FamilyGroup, guestId: string) {
-    setError(null);
-    if (!window.confirm("El QR anterior de Momentia dejará de funcionar. ¿Generamos uno nuevo?")) return;
-    try {
-      const result = await request<{ url: string }>(`${base}/groups/${encodeURIComponent(group.id)}/guests/${encodeURIComponent(guestId)}/photo-link`, { method: "POST" });
-      setRotatedPhotoUrl({ guestId, url: result.url });
-      await loadGroups();
-    } catch (caught) {
-      setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
-    }
-  }
-
   async function revokeFamily(group: FamilyGroup) {
-    if (!window.confirm(`La página de invitación de ${group.familyName} dejará de abrirse. El acceso personal a Momentia no cambiará. ¿La revocamos?`)) return;
+    if (!window.confirm(`La invitación de boda de ${group.familyName} dejará de abrirse. ¿La revocamos?`)) return;
     try {
       await request<void>(`${base}/groups/${encodeURIComponent(group.id)}`, { method: "DELETE" });
       setRotatedFamilyUrl(null);
@@ -292,7 +274,6 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
         active: !guest.revokedAt,
       })),
     });
-    setFreshPhotoInvitations(null);
     setError(null);
     setNotice(null);
   }
@@ -329,7 +310,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
     if (!editDraft) return;
     const activeCount = editDraft.guests.filter((guest) => guest.active).length;
     const removesPeople = editDraft.guests.some((guest) => guest.id && !guest.active && groups.find((group) => group.id === groupId)?.guests.some((original) => original.id === guest.id && !original.revokedAt));
-    if (removesPeople && !window.confirm("Las personas que quites perderán su QR personal. Las fotos que ya subieron se conservarán en el álbum. ¿Guardar estos cambios?")) return;
+    if (removesPeople && !window.confirm("Las personas que quites ya no aparecerán en la invitación ni podrán confirmar asistencia. ¿Guardar estos cambios?")) return;
     if (activeCount < 1 || activeCount > 40) {
       setError("La familia debe tener entre 1 y 40 personas activas.");
       return;
@@ -338,7 +319,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
     setError(null);
     setNotice(null);
     try {
-      const result = await request<{ photoInvitations: FreshPhotoInvitations["invitations"] }>(`${base}/groups/${encodeURIComponent(groupId)}`, {
+      await request<{ updated: true }>(`${base}/groups/${encodeURIComponent(groupId)}`, {
         method: "PUT",
         body: JSON.stringify({
           familyName: editDraft.familyName,
@@ -353,13 +334,10 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
           })),
         }),
       });
-      setFreshPhotoInvitations({ groupId, invitations: result.photoInvitations });
       setEditingGroupId(null);
       setEditDraft(null);
       await loadGroups();
-      setNotice(result.photoInvitations.length
-        ? "Familia actualizada. Descarga los QRs nuevos; los enlaces existentes de quienes permanecen siguen funcionando."
-        : `Familia actualizada. Quedaron ${activeCount} ${activeCount === 1 ? "persona invitada" : "personas invitadas"}.`);
+      setNotice(`Familia actualizada. Quedaron ${activeCount} ${activeCount === 1 ? "persona invitada" : "personas invitadas"}.`);
     } catch (caught) {
       setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     } finally {
@@ -374,18 +352,16 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
   if (initialLoading) return <p className="py-5 text-sm text-stone-500" role="status">Preparando invitaciones…</p>;
 
   const confirmedGroups = groups.filter((group) => group.rsvpStatus === "ATTENDING").length;
-  const attendingCount = groups.reduce((sum, group) => sum + (group.rsvpStatus === "ATTENDING" ? group.attendingCount ?? 0 : 0), 0);
 
   return (
     <section className="mt-6 border-t border-stone-200 pt-5" aria-label="Invitaciones dinámicas de boda">
       <div className="rounded-3xl border border-[#e9dfd1] bg-[#faf7f1] p-5 sm:p-7">
         <p className="text-xs font-semibold tracking-[0.2em] text-[#73363b] uppercase">Celebración · Invitación digital</p>
         <h3 className="mt-2 font-serif text-2xl font-medium text-[#302923]">Diseña la invitación de tu boda</h3>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">Una página personal por familia para compartir la fecha, ceremonia y recepción, y confirmar asistencia. Cada persona obtiene además su propio QR para subir fotos a Momentia.</p>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-600">Una página personal por familia para compartir la fecha, ceremonia y recepción, y confirmar asistencia. El álbum de fotos tiene un QR único para todo el evento.</p>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <SummaryCard label="Familias" value={String(groups.length)} />
           <SummaryCard label="Familias confirmadas" value={String(confirmedGroups)} />
-          <SummaryCard label="Personas asistentes" value={String(attendingCount)} />
         </div>
       </div>
 
@@ -418,7 +394,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
 
       <form className="mt-5 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7" onSubmit={createFamilyGroup}>
         <h4 className="font-semibold text-stone-900">Agregar familia</h4>
-        <p className="mt-1 text-sm leading-5 text-stone-500">Agrupa a quienes recibirán una misma invitación. Cada persona tendrá un QR individual de Momentia y la familia compartirá su página de confirmación.</p>
+        <p className="mt-1 text-sm leading-5 text-stone-500">Agrupa a quienes recibirán una misma invitación. La familia comparte su página de confirmación; el acceso a las fotos usa un QR único para todo el evento.</p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <TextField label="Nombre de la familia o grupo" value={familyName} onChange={setFamilyName} placeholder="Familia García" required maxLength={120} />
           <TextField label="Persona de contacto" value={contactName} onChange={setContactName} placeholder="Nombre de contacto" maxLength={80} />
@@ -438,18 +414,17 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
         </fieldset>
         {!settingsSaved && <p className="mt-4 rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900">Guarda los detalles de boda antes de crear enlaces familiares.</p>}
         <button className="mt-5 w-full rounded-xl bg-[#73363b] px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-[#58272c] disabled:opacity-60 sm:w-auto" type="submit" disabled={creatingGroup || !settingsSaved}>
-          {creatingGroup ? "Creando QRs…" : "Crear invitación familiar y QRs"}
+          {creatingGroup ? "Creando invitación…" : "Crear invitación familiar"}
         </button>
       </form>
 
       {newGroup && <div className="mt-5 rounded-3xl border border-[#dfc9b6] bg-[#faf5ed] p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><p className="text-xs font-semibold tracking-[0.18em] text-[#73363b] uppercase">Enlaces creados</p><h4 className="mt-1 font-serif text-2xl text-[#302923]">{newGroup.group.familyName}</h4></div>
+          <div><p className="text-xs font-semibold tracking-[0.18em] text-[#73363b] uppercase">Invitación familiar lista</p><h4 className="mt-1 font-serif text-2xl text-[#302923]">{newGroup.group.familyName}</h4></div>
           <button className="rounded-xl border border-[#bca9a0] px-3 py-2 text-sm font-medium text-[#73363b] hover:bg-white/60" type="button" onClick={() => setNewGroup(null)}>Cerrar</button>
         </div>
-        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <div className="mt-5 max-w-xl">
           <QrCard id={`family-${newGroup.group.id}`} title="Invitación y confirmación familiar" url={newGroup.invitationUrl} fileName={`invitacion-${newGroup.group.familyName}`} />
-          {newGroup.photoInvitations.map((invite) => <QrCard key={invite.guestId} id={`photo-${invite.guestId}`} title={`Momentia · ${invite.displayName}`} url={invite.url} fileName={`momentia-${invite.displayName}`} />)}
         </div>
         {newGroup.group.contactPhone && <a className="mt-4 inline-flex rounded-xl bg-[#176b4d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#11543c]" href={whatsAppShareUrl(newGroup.group.contactPhone, newGroup.invitationUrl, newGroup.group.familyName, settings.coupleNames)} target="_blank" rel="noreferrer">Preparar invitación en WhatsApp</a>}
         {newGroup.group.contactEmail && <a className="ml-0 mt-3 inline-flex rounded-xl border border-[#bca9a0] px-4 py-3 text-sm font-semibold text-[#73363b] transition hover:bg-white sm:ml-2" href={emailShareUrl(newGroup.group.contactEmail, newGroup.invitationUrl, newGroup.group.familyName, settings.coupleNames)}>Preparar correo</a>}
@@ -467,7 +442,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
                 <div className="flex flex-wrap items-center gap-2"><h5 className="font-semibold text-stone-900">{group.familyName}</h5><RsvpPill status={group.rsvpStatus} revoked={Boolean(group.revokedAt)} /></div>
                 <p className="mt-1 text-sm text-stone-600">{group.guests.filter((guest) => !guest.revokedAt).length} {group.guests.filter((guest) => !guest.revokedAt).length === 1 ? "persona invitada" : "personas invitadas"}{group.rsvpStatus === "ATTENDING" ? ` · ${group.attendingCount ?? 0} asistirán` : ""}</p>
                 {(group.contactName || group.contactPhone || group.contactEmail) && <p className="mt-1 break-words text-xs text-stone-500">{[group.contactName, group.contactPhone, group.contactEmail].filter(Boolean).join(" · ")}</p>}
-                <ul className="mt-3 flex flex-wrap gap-1.5">{group.guests.filter((guest) => !guest.revokedAt).map((guest) => <li key={guest.id} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">{guest.displayName}{guest.guestAccount ? " · cuenta activa" : ""}</li>)}</ul>
+                <ul className="mt-3 flex flex-wrap gap-1.5">{group.guests.filter((guest) => !guest.revokedAt).map((guest) => <li key={guest.id} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">{guest.displayName}</li>)}</ul>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <button className="rounded-xl border border-[#b68a70] px-3 py-2 text-xs font-semibold text-[#73363b] hover:bg-[#faf7f1]" type="button" onClick={() => toggleEditingGroup(group)}>{editingGroupId === group.id ? "Cerrar edición" : "Editar familia"}</button>
@@ -478,7 +453,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
             {editingGroupId === group.id && editDraft && <form className="mt-4 rounded-2xl border border-[#eadfd3] bg-[#faf7f1] p-4 sm:p-5" onSubmit={(event) => void saveFamilyGroup(event, group.id)}>
               <div>
                 <h6 className="font-semibold text-stone-900">Editar familia e invitados</h6>
-                <p className="mt-1 text-sm text-stone-600">Actualiza los datos o ajusta cuántas personas están invitadas. Si quitas a alguien, su QR dejará de funcionar; sus fotos seguirán en el álbum.</p>
+                <p className="mt-1 text-sm text-stone-600">Actualiza los datos o ajusta cuántas personas están invitadas. Esta lista solo se usa para la invitación y el RSVP de boda.</p>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <TextField label="Nombre de la familia o grupo" value={editDraft.familyName} onChange={(value) => changeEditField("familyName", value)} required maxLength={120} />
@@ -500,20 +475,10 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
                 <button className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 hover:bg-stone-50" type="button" onClick={() => { setEditingGroupId(null); setEditDraft(null); }}>Cancelar</button>
               </div>
             </form>}
-            {freshPhotoInvitations?.groupId === group.id && freshPhotoInvitations.invitations.length > 0 && <div className="mt-4 rounded-2xl border border-[#dfc9b6] bg-[#faf5ed] p-4">
-              <p className="mb-3 text-sm font-semibold text-[#73363b]">QRs nuevos para compartir</p>
-              <div className="grid gap-3 lg:grid-cols-2">{freshPhotoInvitations.invitations.map((invite) => <QrCard key={invite.guestId} id={`photo-edited-${invite.guestId}`} title={`Momentia · ${invite.displayName}`} url={invite.url} fileName={`momentia-${invite.displayName}`} />)}</div>
-            </div>}
             {rotatedFamilyUrl?.groupId === group.id && <div className="mt-4 max-w-xl"><QrCard id={`family-rotated-${group.id}`} title="Nueva página familiar" url={rotatedFamilyUrl.url} fileName={`invitacion-${group.familyName}`} /></div>}
             {rotatedFamilyUrl?.groupId === group.id && group.contactPhone && <a className="mt-3 inline-flex rounded-xl bg-[#176b4d] px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#11543c]" href={whatsAppShareUrl(group.contactPhone, rotatedFamilyUrl.url, group.familyName, settings.coupleNames)} target="_blank" rel="noreferrer">Preparar mensaje de WhatsApp</a>}
             {rotatedFamilyUrl?.groupId === group.id && group.contactEmail && <a className="ml-2 mt-3 inline-flex rounded-xl border border-[#bca9a0] px-3.5 py-2.5 text-xs font-semibold text-[#73363b] transition hover:bg-stone-50" href={emailShareUrl(group.contactEmail, rotatedFamilyUrl.url, group.familyName, settings.coupleNames)}>Preparar correo</a>}
-            <div className="mt-4 grid gap-2 border-t border-stone-100 pt-4 sm:grid-cols-2">
-              {group.guests.filter((guest) => !guest.revokedAt).map((guest) => <div key={guest.id} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-stone-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0"><p className="truncate text-sm font-medium text-stone-800">{guest.displayName}</p><p className="text-xs text-stone-500">{guest.guestAccount ? "Puede volver con su cuenta" : guest.inviteLinks.length ? "QR personal creado" : "Sin QR personal"}</p></div>
-                <button className="shrink-0 rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs font-semibold text-stone-700 hover:border-[#b68a70] hover:text-[#73363b]" type="button" onClick={() => void rotatePhotoLink(group, guest.id)}>{guest.inviteLinks.length ? "Renovar QR Momentia" : "Crear QR Momentia"}</button>
-                {rotatedPhotoUrl?.guestId === guest.id && <div className="sm:col-span-2"><QrCard id={`photo-rotated-${guest.id}`} title={`QR Momentia · ${guest.displayName}`} url={rotatedPhotoUrl.url} fileName={`momentia-${guest.displayName}`} /></div>}
-              </div>)}
-            </div>
+
           </li>)}
         </ul>}
       </div>

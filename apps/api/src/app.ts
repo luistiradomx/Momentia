@@ -2,8 +2,7 @@ import express from "express";
 import type { PrismaClient } from "@prisma/client";
 import { createAuthRouter } from "./routes/auth.js";
 import { createEventsRouter } from "./routes/events.js";
-import { createGuestRouter } from "./routes/guest.js";
-import { createInviteRouter } from "./routes/invites.js";
+import { createEventAccessRouter } from "./routes/event-access.js";
 import { createPhotoRouter } from "./routes/photos.js";
 import { createEventPhotoRouter } from "./routes/event-photos.js";
 import { createGalleryLinkRouter, createPublicGalleryRouter } from "./routes/gallery.js";
@@ -50,11 +49,10 @@ export function createApp(
 
   app.use("/api/auth", createAuthRouter(prisma, secureCookies, appOrigin, passwordRecoveryMailer, rateLimitNamespace));
   app.use("/api/events", createEventsRouter(prisma, rateLimitNamespace));
-  app.use("/api/events", createInviteRouter(prisma, appOrigin, rateLimitNamespace));
+  app.use("/api/event-access", createEventAccessRouter(prisma, secureCookies, rateLimitNamespace));
+  app.use("/api/events/:eventId/visitor/photos", createPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
   app.use("/api/events", createEventPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
   app.use("/api/events", createGalleryLinkRouter(prisma, appOrigin, rateLimitNamespace));
-  app.use("/api/guest", createGuestRouter(prisma, secureCookies, rateLimitNamespace));
-  app.use("/api/guest/photos", createPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
   app.use("/api/gallery", createPublicGalleryRouter(prisma, uploadConfig, rateLimitNamespace));
   app.use("/api", createWeddingInvitationRouter(prisma, appOrigin, rateLimitNamespace));
 

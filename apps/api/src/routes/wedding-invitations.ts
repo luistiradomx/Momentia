@@ -94,13 +94,6 @@ const groupSelect = {
       displayName: true,
       email: true,
       revokedAt: true,
-      guestAccount: { select: { id: true } },
-      inviteLinks: {
-        where: { revokedAt: null },
-        orderBy: { createdAt: "desc" as const },
-        take: 1,
-        select: { id: true },
-      },
     },
   },
 } as const;
@@ -111,10 +104,6 @@ function isOwner(prisma: PrismaClient, eventId: string, ownerId: string) {
 
 function groupInvitationUrl(origin: string, token: string) {
   return new URL(`/wedding/${token}`, origin).toString();
-}
-
-function photoInvitationUrl(origin: string, token: string) {
-  return new URL(`/invite/${token}`, origin).toString();
 }
 
 function routeParam(value: string | string[] | undefined): string {
@@ -177,7 +166,6 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     const parsed = groupSchema.safeParse(request.body);
     if (!parsed.success) return response.status(400).json({ error: "INVALID_INPUT", fields: parsed.error.issues.map((issue) => issue.path.join(".")) });
     const groupToken = newSessionToken();
-    const memberTokens = parsed.data.guests.map(() => newSessionToken());
     try {
       const group = await prisma.$transaction(async (transaction) => {
         const createdGroup = await transaction.invitationGroup.create({
@@ -191,26 +179,21 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
           },
           select: { id: true, familyName: true, contactName: true, contactEmail: true, contactPhone: true },
         });
-        const members = [];
-        for (const [index, person] of parsed.data.guests.entries()) {
-          const guest = await transaction.guest.create({
+        for (const person of parsed.data.guests) {
+          await transaction.guest.create({
             data: {
               eventId,
               invitationGroupId: createdGroup.id,
               displayName: person.displayName,
               email: person.email,
             },
-            select: { id: true, displayName: true, email: true },
           });
-          await transaction.inviteLink.create({ data: { guestId: guest.id, tokenHash: hashSessionToken(memberTokens[index]!) } });
-          members.push({ ...guest, token: memberTokens[index]! });
         }
-        return { ...createdGroup, guests: members };
+        return createdGroup;
       });
       return response.status(201).json({
-        group: { id: group.id, familyName: group.familyName, contactName: group.contactName, contactEmail: group.contactEmail, contactPhone: group.contactPhone, guests: group.guests.map(({ token: _token, ...guest }) => guest) },
+        group,
         invitationUrl: groupInvitationUrl(appOrigin, groupToken),
-        photoInvitations: group.guests.map((guest) => ({ guestId: guest.id, displayName: guest.displayName, url: photoInvitationUrl(appOrigin, guest.token) })),
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return response.status(409).json({ error: "GUEST_EMAIL_ALREADY_INVITED" });
@@ -240,9 +223,8 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     }
 
     try {
-      const photoInvitations = await prisma.$transaction(async (transaction) => {
+      await prisma.$transaction(async (transaction) => {
         const now = new Date();
-        const freshInvitations: Array<{ guestId: string; displayName: string; token: string }> = [];
         await transaction.invitationGroup.update({
           where: { id: groupId },
           data: {
@@ -257,8 +239,6 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
         for (const previousGuest of group.guests) {
           if (!submittedIds.has(previousGuest.id) && !previousGuest.revokedAt) {
             await transaction.guest.update({ where: { id: previousGuest.id }, data: { revokedAt: now } });
-            await transaction.inviteLink.updateMany({ where: { guestId: previousGuest.id, revokedAt: null }, data: { revokedAt: now } });
-            await transaction.guestAccountSession.updateMany({ where: { activeGuestId: previousGuest.id }, data: { activeGuestId: null } });
           }
         }
 
@@ -266,7 +246,6 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
           if (!person.id && !person.active) continue;
           if (person.id) {
             const previousGuest = existingGuests.get(person.id)!;
-            const wasRevoked = Boolean(previousGuest.revokedAt);
             await transaction.guest.update({
               where: { id: person.id },
               data: {
@@ -275,30 +254,17 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
                 revokedAt: person.active ? null : (previousGuest.revokedAt ?? now),
               },
             });
-            if (!person.active && !wasRevoked) {
-              await transaction.inviteLink.updateMany({ where: { guestId: person.id, revokedAt: null }, data: { revokedAt: now } });
-              await transaction.guestAccountSession.updateMany({ where: { activeGuestId: person.id }, data: { activeGuestId: null } });
-            } else if (person.active && wasRevoked) {
-              const token = newSessionToken();
-              await transaction.inviteLink.updateMany({ where: { guestId: person.id, revokedAt: null }, data: { revokedAt: now } });
-              await transaction.inviteLink.create({ data: { guestId: person.id, tokenHash: hashSessionToken(token) } });
-              freshInvitations.push({ guestId: person.id, displayName: person.displayName, token });
-            }
             continue;
           }
 
-          const token = newSessionToken();
-          const guest = await transaction.guest.create({
+          await transaction.guest.create({
             data: {
               eventId,
               invitationGroupId: groupId,
               displayName: person.displayName,
               email: person.email,
             },
-            select: { id: true },
           });
-          await transaction.inviteLink.create({ data: { guestId: guest.id, tokenHash: hashSessionToken(token) } });
-          freshInvitations.push({ guestId: guest.id, displayName: person.displayName, token });
         }
 
         const activeGuestCount = parsed.data.guests.filter((guest) => guest.active).length;
@@ -310,16 +276,8 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
               : group.rsvpStatus === WeddingRsvpStatus.DECLINED ? 0 : null,
           },
         });
-        return freshInvitations;
       });
-
-      return response.status(200).json({
-        photoInvitations: photoInvitations.map(({ guestId, displayName, token }) => ({
-          guestId,
-          displayName,
-          url: photoInvitationUrl(appOrigin, token),
-        })),
-      });
+      return response.status(200).json({ updated: true });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return response.status(409).json({ error: "GUEST_EMAIL_ALREADY_INVITED" });
       throw error;
@@ -347,24 +305,6 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     if (!group) return response.status(404).json({ error: "INVITATION_GROUP_NOT_FOUND" });
     await prisma.invitationGroup.update({ where: { id: groupId }, data: { revokedAt: new Date() } });
     return response.status(204).end();
-  });
-
-  router.post("/events/:eventId/wedding-invitation/groups/:groupId/guests/:guestId/photo-link", requireOrganizer(prisma), ownerWriteLimiter, async (request, response) => {
-    const ownerId = response.locals.organizer.id as string;
-    const eventId = routeParam(request.params.eventId);
-    const groupId = routeParam(request.params.groupId);
-    const guestId = routeParam(request.params.guestId);
-    if (!(await isOwner(prisma, eventId, ownerId))) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
-    const guest = await prisma.guest.findFirst({ where: { id: guestId, eventId, invitationGroupId: groupId }, select: { id: true } });
-    if (!guest) return response.status(404).json({ error: "GUEST_NOT_FOUND" });
-    const token = newSessionToken();
-    await prisma.$transaction(async (transaction) => {
-      const now = new Date();
-      await transaction.inviteLink.updateMany({ where: { guestId, revokedAt: null }, data: { revokedAt: now } });
-      await transaction.guest.update({ where: { id: guestId }, data: { revokedAt: null } });
-      await transaction.inviteLink.create({ data: { guestId, tokenHash: hashSessionToken(token) } });
-    });
-    return response.status(201).json({ url: photoInvitationUrl(appOrigin, token) });
   });
 
   router.get("/wedding-invitations/:token", async (request, response) => {

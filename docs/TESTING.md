@@ -1,38 +1,41 @@
 # Pruebas y criterios de aceptación
 
-La suite API ejecutable usa cuentas ficticias, PostgreSQL local y un doble de almacenamiento compatible con R2. No necesita credenciales reales de Resend ni R2. No usar datos ni credenciales de producción.
-
-Desde la raíz, con PostgreSQL local arriba y `DATABASE_URL` definido en `.env`, ejecuta `npm test`. La suite levanta una API en un puerto efímero, crea usuarios con correos aleatorios `example.test`, ejecuta los flujos y elimina sus usuarios al terminar.
-
-## Capas de prueba
-
-- **Unitarias:** validación de datos, políticas de privacidad, autorización de propietario/invitado, caducidad y revocación de invitaciones, estados de carga y cálculo de cuota.
-- **Integración API + PostgreSQL:** rutas Express, restricciones y transacciones Prisma, aislamiento entre organizadores/eventos y acceso usando invitaciones válidas e inválidas.
-- **Integración de almacenamiento:** la suite usa un doble de R2 para comprobar firma incorrecta, borrado y streaming ZIP64. La carga firmada, CORS, acceso real y vencimiento de URLs siguen pendientes de un bucket de prueba.
-- **Cuota concurrente:** la suite manda cuatro reservas simultáneas de 10 fotos para un invitado y confirma que PostgreSQL acepta 30, rechaza la cuarta y conserva los contadores dentro del límite.
-- **E2E móvil:** crear evento, abrir QR/enlace de invitado, seleccionar y subir fotos, navegar galería privada y administrar/descargar álbum desde móvil.
-- **Invitación de boda:** guardar detalles por evento, crear familias con varios integrantes, abrir la página mediante token familiar, confirmar asistencia y verificar límites de cantidad, plazo y revocación. Los datos de contacto nunca aparecen en la respuesta pública.
-- **Calidad:** formato/lint, comprobación TypeScript, migraciones Prisma y build de frontend/backend cuando existan scripts de proyecto.
-
 ## Criterios de aceptación
 
-1. Un organizador puede registrarse, iniciar/cerrar sesión y solo consultar o modificar sus propios eventos.
-2. Un organizador puede crear varios eventos con nombre, fecha, portada y privacidad; los datos sobreviven reinicios de la API.
-3. Cada invitación pertenece a un invitado y evento concretos; un enlace/QR válido habilita solo los permisos definidos para ese invitado. Enlaces inválidos, caducados o revocados se rechazan.
-4. La primera aceptación de una invitación permite crear una cuenta global. Otra invitación puede vincularse a esa cuenta verificando su contraseña; una invitación con email asignado solo se acepta con ese correo.
-5. Un invitado inicia sesión sin necesitar un enlace nuevo, ve sus eventos vinculados y puede elegir una membresía. No puede seleccionar una membresía de otra cuenta; revocar una membresía corta el acceso a ese evento y conserva los demás.
-6. Un invitado activo puede subir hasta 30 fotos al evento. La foto 31 se rechaza en servidor con un error estable y sin URL firmada nueva.
-7. La prueba de concurrencia lanza más solicitudes simultáneas que los espacios restantes para un mismo invitado y confirma que el total de reservas más fotos aceptadas nunca supera 30; las rechazadas no dejan reservas huérfanas.
-8. Un fallo o expiración libera una reserva una sola vez; reintentos de finalización no duplican fotos ni contadores.
-9. Solo los usuarios autorizados acceden a la galería según la privacidad del evento. Las URLs de lectura caducan y una clave de objeto no concede acceso por sí misma.
-10. El organizador puede seleccionar portada, ocultar/restaurar y borrar fotos de un evento propio; borrar libera la cuota una vez. Un organizador distinto recibe rechazo y no obtiene objetos ni metadatos.
-11. La exportación ZIP64 incluye solo fotos listas y visibles, puede descargarse con sesión del propietario, no se sirve a otro organizador y no se cachea ni publica en R2.
-12. En móvil la galería presenta una cuadrícula de tres columnas; al abrir una foto el visor permite navegar con gestos y cerrar con controles visibles. El organizador conserva las acciones de moderación y el invitado no las ve.
-13. El flujo principal permite abrir la cámara trasera y cargar automáticamente la foto tomada, además de selección múltiple con progreso, éxito y error.
-14. Los secretos y credenciales no aparecen en repositorio, respuestas API ni logs; el bucket y los objetos no son de acceso público.
-15. Solo el organizador dueño puede configurar la invitación y administrar familias. La página familiar muestra los nombres y datos del evento, pero no el contacto ni los QRs privados de Momentia.
-16. El RSVP se guarda por familia; al aceptar, el backend registra el total de integrantes activos de esa familia sin aceptar una cantidad enviada por el navegador. Se rechaza si la invitación se revoca o termina el plazo configurado.
-17. Rotar el QR de invitación familiar invalida su URL previa; renovar un QR personal cambia solo el acceso de esa persona y mantiene la cuota de 30 fotos individual.
-18. La página familiar y el formulario RSVP se pueden usar en móvil y muestran horarios, ubicaciones, enlaces de mapa y estado de confirmación con controles legibles.
+1. Un organizador inicia sesión y solo ve o administra sus propios eventos.
+2. Un evento permite crear, editar y archivar su nombre/fecha, y administra un solo QR de fotos activo.
+3. Crear o renovar el QR devuelve un enlace `/event/:token`; la base guarda únicamente el hash. Renovar invalida el QR y las sesiones previas.
+4. Abrir un QR vigente en un teléfono permite ver la galería sin registrarse, escribir nombre o facilitar correo.
+5. Una misma sesión de navegador puede subir hasta 30 fotos por evento. La siguiente carga falla desde el backend y no genera una URL firmada nueva.
+6. Reservas concurrentes del mismo navegador no pueden hacer que fotos reservadas más aceptadas superen 30. Cancelar o dejar vencer una reserva devuelve el espacio disponible.
+7. Las fotos aceptadas se listan en una galería común. Fotos ocultas no aparecen a participantes y una foto borrada deja de estar en R2.
+8. El organizador puede tomar/subir una foto desde su panel. Esa foto aparece en el álbum y no consume la cuota de 30 de los participantes.
+9. El organizador puede escoger portada, ocultar/restaurar, borrar y descargar el álbum visible como ZIP64 autenticado.
+10. El QR revocado o anterior tras una renovación no abre la galería ni permite cargar. Quien entra con el QR vigente recibe una sesión anónima sin PII.
+11. La cuota se limita por sesión anónima de navegador, no por identidad humana. Un navegador distinto o sin cookie obtiene otra cuota; esto evita recopilar/seguir invitados. Dentro de cada sesión la cuota se valida estrictamente en servidor.
+12. La invitación de boda conserva su diseño, nombres y contactos familiares, QR propio por familia y RSVP. Ese QR no crea una cuenta ni una sesión de fotos.
+13. El panel del organizador tiene acciones claras para editar evento, abrir álbum/QR, configurar invitación de boda y archivar; se puede usar con teclado y en ancho móvil.
+14. Migrar elimina cuentas/sesiones/enlaces fotográficos individuales antiguos, borra los QR previos, mantiene fotos y RSVP, y anonimiza registros fotográficos sin relación familiar.
 
-La suite existente cubre registro y login de organizador, eventos múltiples y aislamiento, invitaciones inválidas/rotadas/revocadas, enlaces de galería, contador compartido de rate limit, cuota concurrente, validación de firma, galería, moderación, portada, borrado y cuota, exportación ZIP64 y recuperación de contraseña del organizador con un mailer simulado. Aún hay que agregar pruebas automatizadas para las cuentas globales de invitado y las invitaciones de boda, y verificar sus vistas en teléfono. El usuario confirmó manualmente que captura y carga desde la cámara funcionan en su teléfono. Siguen pendientes R2 real, entrega real de correo, el resto del recorrido E2E móvil, accesibilidad y restauración/operación de producción.
+## Recorrido manual local
+
+1. Configurar `.env`, PostgreSQL y R2 de prueba de acuerdo con [ENVIRONMENT.md](ENVIRONMENT.md).
+2. Aplicar migraciones y generar el cliente Prisma.
+3. Iniciar API y web; entrar como organizador.
+4. Crear/abrir un evento, emitir el QR y escanearlo desde otro navegador/dispositivo.
+5. Confirmar entrada anónima, cámara, selección de fotos, galería común y el corte en 30 para una sesión.
+6. Probar cargas paralelas para esa misma cookie, recargar la galería, luego probar el panel con una foto del organizador.
+7. Rotar y revocar el QR; revisar que el enlace antiguo deje de funcionar y que el QR nuevo permita reingresar.
+8. Configurar una invitación de boda, modificar una familia y enviar un RSVP; verificar que los datos y el QR familiar permanezcan separados de las fotos.
+9. Probar moderación, portada, borrado y exportación ZIP desde la sesión de organizador.
+
+## Verificaciones automatizadas recomendadas
+
+- API: aislamiento por propietario, tokens de evento inválidos/revocados/rotados, cookie por evento y separación de sesiones entre eventos.
+- Concurrencia: varias reservas de fotos que compiten por cuota; el total debe permanecer en 30 o menos.
+- Cargas R2: MIME, tamaño, firma binaria, URL vencida, fallo de almacenamiento, cancelación y reintento idempotente.
+- Fotos de organizador: autorización cruzada, límites de request, cuota no incrementada y exportación con ambos orígenes.
+- Boda: alta/edición/revocación de familia, RSVP limitado a la lista vigente y no exposición de datos de contacto.
+- Web móvil: formularios, lector/descarga QR, cámara, galería, estados de error y navegación con teclado.
+
+La aceptación final con R2 real, teléfonos y respaldo/restauración de datos queda pendiente antes de producción. No ejecutar pruebas con claves, usuarios o fotos reales de producción.

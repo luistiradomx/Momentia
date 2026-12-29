@@ -12,7 +12,6 @@ const eventDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) =
 const eventFields = z.object({
   name: z.string().trim().min(1).max(120),
   eventDate: eventDateSchema,
-  privacy: z.enum(["INVITE_ONLY", "GALLERY_LINK"]),
 });
 
 const updateEventSchema = eventFields.partial().refine((value) => Object.keys(value).length > 0);
@@ -21,7 +20,6 @@ const eventSelect = {
   id: true,
   name: true,
   eventDate: true,
-  privacy: true,
   coverPhotoId: true,
   galleryTokenHash: true,
   createdAt: true,
@@ -63,7 +61,6 @@ export function createEventsRouter(prisma: PrismaClient, rateLimitNamespace = "m
         ownerId: response.locals.organizer.id,
         name: parsed.data.name,
         eventDate: new Date(`${parsed.data.eventDate}T00:00:00.000Z`),
-        privacy: parsed.data.privacy,
       },
       select: eventSelect,
     });
@@ -92,7 +89,6 @@ export function createEventsRouter(prisma: PrismaClient, rateLimitNamespace = "m
       ...(parsed.data.eventDate
         ? { eventDate: new Date(`${parsed.data.eventDate}T00:00:00.000Z`) }
         : {}),
-      ...(parsed.data.privacy === "INVITE_ONLY" ? { galleryTokenHash: null } : {}),
     };
     const updated = await prisma.event.updateMany({
       where: {

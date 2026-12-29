@@ -15,27 +15,53 @@ export function createGalleryLinkRouter(prisma: PrismaClient, appOrigin: string,
     const ownerId = response.locals.organizer.id as string;
     const event = await prisma.event.findFirst({
       where: { id: request.params.eventId, ownerId, deletedAt: null },
-      select: { id: true, privacy: true },
+      select: { id: true },
     });
     if (!event) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
-    if (event.privacy !== "GALLERY_LINK") return response.status(409).json({ error: "GALLERY_LINK_DISABLED" });
 
     const token = newSessionToken();
-    const updated = await prisma.event.updateMany({
-      where: { id: event.id, ownerId, privacy: "GALLERY_LINK", deletedAt: null },
-      data: { galleryTokenHash: hashSessionToken(token) },
+    const updated = await prisma.$transaction(async (transaction) => {
+      const changed = await transaction.event.updateMany({
+        where: { id: event.id, ownerId, deletedAt: null },
+        data: { galleryTokenHash: hashSessionToken(token) },
+      });
+      if (changed.count === 0) return false;
+      const now = new Date();
+      await transaction.guest.updateMany({
+        where: { eventId: event.id, anonymousAccess: true, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await transaction.visitorSession.updateMany({
+        where: { guest: { eventId: event.id, anonymousAccess: true } },
+        data: { expiresAt: now },
+      });
+      return true;
     });
-    if (updated.count === 0) return response.status(409).json({ error: "GALLERY_LINK_DISABLED" });
-    return response.status(201).json({ url: new URL(`/gallery/${token}`, appOrigin).toString() });
+    if (!updated) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    return response.status(201).json({ url: new URL(`/event/${token}`, appOrigin).toString() });
   });
 
   router.delete("/:eventId/gallery-link", galleryLinkMutationLimiter, async (request, response) => {
+    const eventId = request.params.eventId;
     const ownerId = response.locals.organizer.id as string;
-    const updated = await prisma.event.updateMany({
-      where: { id: request.params.eventId, ownerId, privacy: "GALLERY_LINK", deletedAt: null },
-      data: { galleryTokenHash: null },
+    const updated = await prisma.$transaction(async (transaction) => {
+      const changed = await transaction.event.updateMany({
+        where: { id: eventId, ownerId, deletedAt: null },
+        data: { galleryTokenHash: null },
+      });
+      if (changed.count === 0) return false;
+      const now = new Date();
+      await transaction.guest.updateMany({
+        where: { eventId, anonymousAccess: true, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await transaction.visitorSession.updateMany({
+        where: { guest: { eventId, anonymousAccess: true } },
+        data: { expiresAt: now },
+      });
+      return true;
     });
-    if (updated.count === 0) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    if (!updated) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
     return response.status(204).end();
   });
 
@@ -53,7 +79,6 @@ export function createPublicGalleryRouter(prisma: PrismaClient, config: PhotoUpl
     const event = await prisma.event.findFirst({
       where: {
         galleryTokenHash: hashSessionToken(token),
-        privacy: "GALLERY_LINK",
         deletedAt: null,
       },
       select: { id: true },

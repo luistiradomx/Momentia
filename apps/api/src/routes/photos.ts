@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { requireGuest } from "../middleware/require-guest.js";
+import { requireVisitorSession } from "../middleware/require-visitor-session.js";
 import { createRateLimiter } from "../lib/rate-limit.js";
 import { listGalleryPhotos, parseGalleryQuery } from "../lib/gallery.js";
 import {
@@ -38,15 +38,15 @@ function isMissingObject(error: unknown): boolean {
 }
 
 export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfig | null, rateLimitNamespace = "momentia"): Router {
-  const router = Router();
+  const router = Router({ mergeParams: true });
   const galleryLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:guest-gallery`, 120, 15 * 60 * 1000);
   const uploadLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:guest-photo-upload`, 30, 15 * 60 * 1000);
   const reservationLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:guest-photo-reservation`, 120, 15 * 60 * 1000);
-  router.use(requireGuest(prisma));
+  router.use(requireVisitorSession(prisma));
 
   router.get("/", galleryLimiter, async (request, response) => {
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
-    const { event } = response.locals.guestAccess as { event: { id: string } };
+    const { event } = response.locals.visitorAccess as { event: { id: string } };
     const page = parseGalleryQuery(request.query);
     if (!page) return response.status(400).json({ error: "INVALID_GALLERY_QUERY" });
     try {
@@ -58,6 +58,14 @@ export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfi
     }
   });
 
+  router.get("/quota", async (_request, response) => {
+    const { guest } = response.locals.visitorAccess as { guest: { reservedPhotoCount: number; acceptedPhotoCount: number } };
+    return response.status(200).json({
+      limit: MAX_PHOTOS_PER_GUEST,
+      remaining: Math.max(0, MAX_PHOTOS_PER_GUEST - guest.reservedPhotoCount - guest.acceptedPhotoCount),
+    });
+  });
+
   router.post("/uploads", uploadLimiter, async (request, response) => {
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
     const parsed = uploadRequestSchema.safeParse(request.body);
@@ -66,7 +74,7 @@ export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfi
       return response.status(413).json({ error: "PHOTO_TOO_LARGE", maxSizeBytes: config.maxPhotoSizeBytes });
     }
 
-    const { guest, event } = response.locals.guestAccess as { guest: { id: string }; event: { id: string } };
+    const { guest, event } = response.locals.visitorAccess as { guest: { id: string }; event: { id: string } };
     await releaseExpiredPhotoReservations(prisma, config.storage, guest.id);
     const now = new Date();
     const reservationExpiresAt = new Date(now.getTime() + PHOTO_RESERVATION_TTL_MS);
@@ -139,7 +147,7 @@ export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfi
 
   router.post("/:photoId/complete", reservationLimiter, async (request, response) => {
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
-    const { guest } = response.locals.guestAccess as { guest: { id: string } };
+    const { guest } = response.locals.visitorAccess as { guest: { id: string } };
     const photo = await prisma.photo.findFirst({
       where: { id: request.params.photoId, guestId: guest.id },
       select: { id: true, objectKey: true, contentType: true, sizeBytes: true, status: true, reservationExpiresAt: true },
@@ -191,7 +199,7 @@ export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfi
   });
 
   router.post("/:photoId/cancel", reservationLimiter, async (request, response) => {
-    const { guest } = response.locals.guestAccess as { guest: { id: string } };
+    const { guest } = response.locals.visitorAccess as { guest: { id: string } };
     const photo = await prisma.photo.findFirst({
       where: { id: request.params.photoId, guestId: guest.id },
       select: { id: true, status: true },

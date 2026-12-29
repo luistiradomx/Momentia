@@ -1,67 +1,46 @@
-# Roadmap de implementación
+# Roadmap de Momentia
 
-La implementación inicial P1–P7 está en `feat/photo-uploads`. La cuenta global de invitado y la sección de invitaciones de boda ya tienen modelos y UI inicial; API/web compilan. Falta aplicar las migraciones en la base local y verificar RSVP, rotación de QR y vista móvil. Las verificaciones de R2 real, el resto del recorrido E2E móvil, accesibilidad y operación del despliegue siguen pendientes. `main` permanece intacta. El estado detallado está en [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Momentia ya cuenta con cuentas de organizador, eventos, subida móvil, galería, moderación, exportación y páginas de invitación de boda. Este refactor cambia el acceso al álbum: un QR compartido por evento, sin cuentas para quienes suben fotos. El trabajo está en curso en la rama de implementación; `main` se mantiene fuera de estos cambios.
 
-## Fase 0 — Base del proyecto
+## Fase 0 — Base local
 
-- Crear estructura de frontend y API, configuración TypeScript, scripts y validación de variables de entorno.
-- Configurar Tailwind, PostgreSQL de desarrollo, Prisma y migraciones iniciales.
-- Añadir lint, formato, compilación y una canalización de pruebas mínima.
-- Resultado: ambos proyectos arrancan localmente, `/health` comprueba API y DB, y una migración limpia se aplica reproduciblemente.
+- Node.js, workspaces, React, Express, PostgreSQL, Prisma y configuración sin secretos en Git.
+- Scripts para migraciones, desarrollo local y verificación de salud.
 
-## Fase 1 — Cuentas y eventos
+## Fase 1 — Organizador y eventos
 
-- Registro, inicio/cierre de sesión de organizadores y protección de rutas.
-- Crear/listar/editar/borrar eventos propios con nombre, fecha, privacidad y portada.
-- Aislar cada consulta por propietario desde el backend.
-- Resultado: pruebas API verifican múltiples eventos por organizador y niegan acceso cruzado.
+- Registro, inicio/cierre de sesión y recuperación de contraseña del organizador.
+- Crear, editar y archivar eventos con nombre y fecha.
+- Aislar los datos por propietario en la API.
 
-## Fase 2 — Invitaciones individuales
+## Fase 2 — Fotos y QR compartido
 
-- Crear, rotar y revocar invitaciones por invitado/evento.
-- Permitir que la invitación cree o vincule una cuenta de invitado global reutilizable entre eventos.
-- Dar acceso posterior a los eventos vinculados con email/contraseña, sin requerir otro enlace.
-- Generar enlaces individuales y representación QR; guardar hashes, nunca el token reutilizable en claro.
-- Definir caducidad y tratamiento de enlaces en eventos con distintas opciones de privacidad.
-- Resultado: un invitado puede validar su enlace, vincular la membresía y después volver a los álbumes desde su cuenta; cada acceso queda limitado al evento/permisos concedidos.
+- Un QR revocable por evento que permite ver y subir fotos sin iniciar sesión.
+- Sesión anónima por navegador y evento, sin recopilar nombre ni correo.
+- Máximo de 30 fotos por sesión; PostgreSQL reserva espacios atómicamente para cargas simultáneas.
+- Renovar el QR revoca el token anterior y las sesiones anónimas ligadas a él.
+- Cámara móvil, selección por lotes, carga directa a R2 y galería común.
 
-## Fase 3 — Carga de fotos y límite concurrente
+## Fase 3 — Panel del organizador
 
-- Integrar bucket R2 privado, URL prefirmada y confirmación/verificación del objeto.
-- Implementar reservas de cuota atómicas en PostgreSQL, estados idempotentes y limpieza de reservas expiradas.
-- Aplicar máximo fijo de 30 fotos por invitado y evento; configuración inicial: 20 MiB por archivo, JPEG/PNG/WebP e inspección de firma del contenido.
-- Resultado: pruebas de integración con cargas paralelas demuestran que cuota reservada más aceptada jamás supera 30 y que fallos liberan cuota.
+- El organizador puede subir fotos sin consumir la cuota de participantes.
+- Panel con acciones claras para abrir álbum, compartir/renovar QR, moderar fotos, elegir portada y descargar ZIP.
+- Paneles y controles adaptables a móvil.
 
-## Fase 4 — Galería privada y experiencia móvil
+## Fase 4 — Invitación de boda
 
-- Crear galería paginada con medios servidos por enlaces temporales tras autorización.
-- Presentar las fotos en una cuadrícula móvil de tres columnas y visor inmersivo con navegación táctil.
-- Implementar estados de selección, subida, progreso y recuperación de error en React.
-- Ajustar vistas a móvil y accesibilidad táctil/teclado.
-- Resultado: flujo invitado probado en un viewport móvil y escenarios de acceso privado.
+- Mantener el diseño editorial de invitación, con página y QR por familia.
+- Administrar nombres, contacto familiar, RSVP y edición de grupos.
+- Mantener separado el QR familiar de invitación y el QR general de fotos.
 
-## Fase 5 — Administración y descarga de álbum
+## Fase 5 — Cierre de operación
 
-- Añadir portada, ocultar/restaurar y borrado de fotos; al borrar correctamente se libera una unidad de cuota.
-- Transmitir un ZIP64 desde R2 con autorización del propietario y paginación de metadatos; el índice temporal privado se elimina al terminar, sin crear un archivo de álbum persistente ni un enlace reutilizable.
-- Resultado: un propietario administra y descarga su evento; pruebas negativas bloquean a otros usuarios.
+- Aplicar migraciones y comprobar los flujos con PostgreSQL y R2 reales.
+- Revisar acceso QR, cuota, rotación/revocación, galería, carga del organizador y exportación en móvil.
+- Completar accesibilidad, límites de tasa, backups, restauración y monitoreo para producción.
 
-## Fase 6 — Endurecimiento y lanzamiento
+## Criterio de privacidad de la cuota
 
-- Aplicar límites de tasa, seguridad de respuestas y limpieza de sesiones; definir retención conservadora y permisos mínimos de R2.
-- Completar monitoreo, límites compartidos para varias réplicas, respaldos y recuperación.
-- Guía inicial de operación: [docs/OPERATIONS.md](docs/OPERATIONS.md).
-- Ejecutar pruebas E2E completas, revisión de accesibilidad y prueba de carga enfocada en reserva simultánea.
-- Resultado: criterios de [pruebas y aceptación](docs/TESTING.md) cubiertos, riesgos conocidos documentados y procedimiento de despliegue/operación listo. La fase tiene endurecimiento inicial, pero sigue pendiente la validación de producción.
+La cuota se aplica por sesión anónima de navegador, no por identidad humana. Otro navegador o borrar cookies puede iniciar otra sesión. Evitar ese bypass exigiría identificar o rastrear a participantes y no forma parte de la experiencia solicitada. Dentro de una sesión, el backend garantiza el máximo incluso bajo concurrencia.
 
-## Fase 7 — Invitaciones de boda
-
-- Configurar una invitación editorial por evento con nombres, horarios, ubicaciones y RSVP.
-- Organizar invitadas e invitados por familia y guardar el contacto principal.
-- Crear una página familiar personalizada con QR y una confirmación conjunta limitada a las personas invitadas.
-- Mantener QRs individuales distintos para subir fotos a Momentia y preparar enlaces de compartir sin enviarlos automáticamente.
-- Resultado: las familias ven su invitación y confirman; cada persona abre su propio acceso a Momentia.
-
-## Decisiones necesarias antes de cerrar fases
-
-Definir proveedor de email, tamaño/tipos máximos de foto, caducidad de QR/invitaciones y URLs firmadas, zona horaria y formato de fecha, si borrar una foto libera espacio del límite, política de privacidad exacta, formato de exportación y retención de archivos. No almacenar credenciales en el repositorio; las variables propuestas están en [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+Consulta [el plan de implementación](docs/IMPLEMENTATION_PLAN.md), [la arquitectura](docs/ARCHITECTURE.md), [las variables de entorno](docs/ENVIRONMENT.md) y [los criterios de aceptación](docs/TESTING.md).
