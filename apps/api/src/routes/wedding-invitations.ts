@@ -42,6 +42,34 @@ const groupSchema = z.object({
     context.addIssue({ code: "custom", path: ["guests"], message: "DUPLICATE_GUEST_EMAIL" });
   }
 });
+const editableGroupSchema = z.object({
+  familyName: z.string().trim().min(1).max(120),
+  contactName: z.string().trim().max(80).nullish().transform((value) => value || null),
+  contactEmail: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).nullish().transform((value) => value || null),
+  contactPhone: z.string().trim().max(30).nullish().transform((value) => value || null),
+  guests: z.array(z.object({
+    id: z.string().min(1).optional(),
+    displayName: z.string().trim().min(1).max(80),
+    email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
+    active: z.boolean(),
+  })).min(1).max(200),
+}).superRefine((value, context) => {
+  const activeGuests = value.guests.filter((guest) => guest.active);
+  if (activeGuests.length < 1) {
+    context.addIssue({ code: "custom", path: ["guests"], message: "AT_LEAST_ONE_GUEST_REQUIRED" });
+  }
+  if (activeGuests.length > 40) {
+    context.addIssue({ code: "custom", path: ["guests"], message: "TOO_MANY_GUESTS" });
+  }
+  const ids = value.guests.flatMap((guest) => guest.id ? [guest.id] : []);
+  if (new Set(ids).size !== ids.length) {
+    context.addIssue({ code: "custom", path: ["guests"], message: "DUPLICATE_GUEST_ID" });
+  }
+  const emails = activeGuests.flatMap((guest) => guest.email ? [guest.email] : []);
+  if (new Set(emails).size !== emails.length) {
+    context.addIssue({ code: "custom", path: ["guests"], message: "DUPLICATE_GUEST_EMAIL" });
+  }
+});
 
 const rsvpSchema = z.object({
   status: z.enum([WeddingRsvpStatus.ATTENDING, WeddingRsvpStatus.DECLINED]),
@@ -183,6 +211,114 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
         group: { id: group.id, familyName: group.familyName, contactName: group.contactName, contactEmail: group.contactEmail, contactPhone: group.contactPhone, guests: group.guests.map(({ token: _token, ...guest }) => guest) },
         invitationUrl: groupInvitationUrl(appOrigin, groupToken),
         photoInvitations: group.guests.map((guest) => ({ guestId: guest.id, displayName: guest.displayName, url: photoInvitationUrl(appOrigin, guest.token) })),
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return response.status(409).json({ error: "GUEST_EMAIL_ALREADY_INVITED" });
+      throw error;
+    }
+  });
+
+  router.put("/events/:eventId/wedding-invitation/groups/:groupId", requireOrganizer(prisma), ownerWriteLimiter, async (request, response) => {
+    const ownerId = response.locals.organizer.id as string;
+    const eventId = routeParam(request.params.eventId);
+    const groupId = routeParam(request.params.groupId);
+    if (!(await isOwner(prisma, eventId, ownerId))) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    const parsed = editableGroupSchema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "INVALID_INPUT", fields: parsed.error.issues.map((issue) => issue.path.join(".")) });
+    const group = await prisma.invitationGroup.findFirst({
+      where: { id: groupId, eventId },
+      select: {
+        id: true,
+        rsvpStatus: true,
+        guests: { select: { id: true, revokedAt: true } },
+      },
+    });
+    if (!group) return response.status(404).json({ error: "INVITATION_GROUP_NOT_FOUND" });
+    const existingGuests = new Map(group.guests.map((guest) => [guest.id, guest]));
+    if (parsed.data.guests.some((guest) => guest.id && !existingGuests.has(guest.id))) {
+      return response.status(400).json({ error: "INVALID_GUEST_LIST" });
+    }
+
+    try {
+      const photoInvitations = await prisma.$transaction(async (transaction) => {
+        const now = new Date();
+        const freshInvitations: Array<{ guestId: string; displayName: string; token: string }> = [];
+        await transaction.invitationGroup.update({
+          where: { id: groupId },
+          data: {
+            familyName: parsed.data.familyName,
+            contactName: parsed.data.contactName,
+            contactEmail: parsed.data.contactEmail,
+            contactPhone: parsed.data.contactPhone,
+          },
+        });
+
+        const submittedIds = new Set(parsed.data.guests.flatMap((guest) => guest.id ? [guest.id] : []));
+        for (const previousGuest of group.guests) {
+          if (!submittedIds.has(previousGuest.id) && !previousGuest.revokedAt) {
+            await transaction.guest.update({ where: { id: previousGuest.id }, data: { revokedAt: now } });
+            await transaction.inviteLink.updateMany({ where: { guestId: previousGuest.id, revokedAt: null }, data: { revokedAt: now } });
+            await transaction.guestAccountSession.updateMany({ where: { activeGuestId: previousGuest.id }, data: { activeGuestId: null } });
+          }
+        }
+
+        for (const person of parsed.data.guests) {
+          if (!person.id && !person.active) continue;
+          if (person.id) {
+            const previousGuest = existingGuests.get(person.id)!;
+            const wasRevoked = Boolean(previousGuest.revokedAt);
+            await transaction.guest.update({
+              where: { id: person.id },
+              data: {
+                displayName: person.displayName,
+                email: person.email ?? null,
+                revokedAt: person.active ? null : (previousGuest.revokedAt ?? now),
+              },
+            });
+            if (!person.active && !wasRevoked) {
+              await transaction.inviteLink.updateMany({ where: { guestId: person.id, revokedAt: null }, data: { revokedAt: now } });
+              await transaction.guestAccountSession.updateMany({ where: { activeGuestId: person.id }, data: { activeGuestId: null } });
+            } else if (person.active && wasRevoked) {
+              const token = newSessionToken();
+              await transaction.inviteLink.updateMany({ where: { guestId: person.id, revokedAt: null }, data: { revokedAt: now } });
+              await transaction.inviteLink.create({ data: { guestId: person.id, tokenHash: hashSessionToken(token) } });
+              freshInvitations.push({ guestId: person.id, displayName: person.displayName, token });
+            }
+            continue;
+          }
+
+          const token = newSessionToken();
+          const guest = await transaction.guest.create({
+            data: {
+              eventId,
+              invitationGroupId: groupId,
+              displayName: person.displayName,
+              email: person.email,
+            },
+            select: { id: true },
+          });
+          await transaction.inviteLink.create({ data: { guestId: guest.id, tokenHash: hashSessionToken(token) } });
+          freshInvitations.push({ guestId: guest.id, displayName: person.displayName, token });
+        }
+
+        const activeGuestCount = parsed.data.guests.filter((guest) => guest.active).length;
+        await transaction.invitationGroup.update({
+          where: { id: groupId },
+          data: {
+            attendingCount: group.rsvpStatus === WeddingRsvpStatus.ATTENDING
+              ? activeGuestCount
+              : group.rsvpStatus === WeddingRsvpStatus.DECLINED ? 0 : null,
+          },
+        });
+        return freshInvitations;
+      });
+
+      return response.status(200).json({
+        photoInvitations: photoInvitations.map(({ guestId, displayName, token }) => ({
+          guestId,
+          displayName,
+          url: photoInvitationUrl(appOrigin, token),
+        })),
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return response.status(409).json({ error: "GUEST_EMAIL_ALREADY_INVITED" });

@@ -43,6 +43,15 @@ type NewGroupResult = {
   invitationUrl: string;
   photoInvitations: Array<{ guestId: string; displayName: string; url: string }>;
 };
+type GuestEditorRow = { id?: string; displayName: string; email: string; active: boolean };
+type FamilyEditorDraft = {
+  familyName: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  guests: GuestEditorRow[];
+};
+type FreshPhotoInvitations = { groupId: string; invitations: Array<{ guestId: string; displayName: string; url: string }> };
 type PublicInvitation = {
   familyName: string;
   guests: string[];
@@ -84,6 +93,7 @@ function messageFor(code: string): string {
     INVALID_INPUT: "Revisa los campos marcados e inténtalo otra vez.",
     EVENT_NOT_FOUND: "No encontramos este evento.",
     GUEST_EMAIL_ALREADY_INVITED: "Ese correo ya está invitado a este evento.",
+    INVALID_GUEST_LIST: "La lista de personas cambió. Recarga la página y vuelve a guardar.",
     INVITATION_GROUP_NOT_FOUND: "No encontramos esa familia.",
     GUEST_NOT_FOUND: "No encontramos a esa persona.",
     TOO_MANY_ATTEMPTS: "Hubo muchos intentos. Espera un momento y vuelve a probar.",
@@ -136,6 +146,10 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
   const [newGroup, setNewGroup] = useState<NewGroupResult | null>(null);
   const [rotatedFamilyUrl, setRotatedFamilyUrl] = useState<{ groupId: string; url: string } | null>(null);
   const [rotatedPhotoUrl, setRotatedPhotoUrl] = useState<{ guestId: string; url: string } | null>(null);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<FamilyEditorDraft | null>(null);
+  const [savingGroupId, setSavingGroupId] = useState<string | null>(null);
+  const [freshPhotoInvitations, setFreshPhotoInvitations] = useState<FreshPhotoInvitations | null>(null);
   const [familyName, setFamilyName] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -264,6 +278,95 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
     }
   }
 
+  function startEditingGroup(group: FamilyGroup) {
+    setEditingGroupId(group.id);
+    setEditDraft({
+      familyName: group.familyName,
+      contactName: group.contactName ?? "",
+      contactEmail: group.contactEmail ?? "",
+      contactPhone: group.contactPhone ?? "",
+      guests: group.guests.map((guest) => ({
+        id: guest.id,
+        displayName: guest.displayName,
+        email: guest.email ?? "",
+        active: !guest.revokedAt,
+      })),
+    });
+    setFreshPhotoInvitations(null);
+    setError(null);
+    setNotice(null);
+  }
+
+  function toggleEditingGroup(group: FamilyGroup) {
+    if (editingGroupId === group.id) {
+      setEditingGroupId(null);
+      setEditDraft(null);
+      return;
+    }
+    startEditingGroup(group);
+  }
+
+  function changeEditField(key: keyof Omit<FamilyEditorDraft, "guests">, value: string) {
+    setEditDraft((current) => current ? { ...current, [key]: value } : current);
+  }
+
+  function changeEditGuest(index: number, key: "displayName" | "email", value: string) {
+    setEditDraft((current) => current ? {
+      ...current,
+      guests: current.guests.map((guest, guestIndex) => guestIndex === index ? { ...guest, [key]: value } : guest),
+    } : current);
+  }
+
+  function setEditGuestActive(index: number, active: boolean) {
+    setEditDraft((current) => current ? {
+      ...current,
+      guests: current.guests.map((guest, guestIndex) => guestIndex === index ? { ...guest, active } : guest),
+    } : current);
+  }
+
+  async function saveFamilyGroup(event: FormEvent<HTMLFormElement>, groupId: string) {
+    event.preventDefault();
+    if (!editDraft) return;
+    const activeCount = editDraft.guests.filter((guest) => guest.active).length;
+    const removesPeople = editDraft.guests.some((guest) => guest.id && !guest.active && groups.find((group) => group.id === groupId)?.guests.some((original) => original.id === guest.id && !original.revokedAt));
+    if (removesPeople && !window.confirm("Las personas que quites perderán su QR personal. Las fotos que ya subieron se conservarán en el álbum. ¿Guardar estos cambios?")) return;
+    if (activeCount < 1 || activeCount > 40) {
+      setError("La familia debe tener entre 1 y 40 personas activas.");
+      return;
+    }
+    setSavingGroupId(groupId);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await request<{ photoInvitations: FreshPhotoInvitations["invitations"] }>(`${base}/groups/${encodeURIComponent(groupId)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          familyName: editDraft.familyName,
+          contactName: editDraft.contactName || null,
+          contactEmail: editDraft.contactEmail || null,
+          contactPhone: editDraft.contactPhone || null,
+          guests: editDraft.guests.filter((guest) => guest.id || guest.active).map((guest) => ({
+            ...(guest.id ? { id: guest.id } : {}),
+            displayName: guest.displayName,
+            ...(guest.email.trim() ? { email: guest.email.trim() } : {}),
+            active: guest.active,
+          })),
+        }),
+      });
+      setFreshPhotoInvitations({ groupId, invitations: result.photoInvitations });
+      setEditingGroupId(null);
+      setEditDraft(null);
+      await loadGroups();
+      setNotice(result.photoInvitations.length
+        ? "Familia actualizada. Descarga los QRs nuevos; los enlaces existentes de quienes permanecen siguen funcionando."
+        : `Familia actualizada. Quedaron ${activeCount} ${activeCount === 1 ? "persona invitada" : "personas invitadas"}.`);
+    } catch (caught) {
+      setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+    } finally {
+      setSavingGroupId(null);
+    }
+  }
+
   function changeMember(index: number, key: "displayName" | "email", value: string) {
     setMembers((current) => current.map((member, memberIndex) => memberIndex === index ? { ...member, [key]: value } : member));
   }
@@ -362,20 +465,50 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2"><h5 className="font-semibold text-stone-900">{group.familyName}</h5><RsvpPill status={group.rsvpStatus} revoked={Boolean(group.revokedAt)} /></div>
-                <p className="mt-1 text-sm text-stone-600">{group.guests.length} {group.guests.length === 1 ? "persona invitada" : "personas invitadas"}{group.rsvpStatus === "ATTENDING" ? ` · ${group.attendingCount ?? 0} asistirán` : ""}</p>
+                <p className="mt-1 text-sm text-stone-600">{group.guests.filter((guest) => !guest.revokedAt).length} {group.guests.filter((guest) => !guest.revokedAt).length === 1 ? "persona invitada" : "personas invitadas"}{group.rsvpStatus === "ATTENDING" ? ` · ${group.attendingCount ?? 0} asistirán` : ""}</p>
                 {(group.contactName || group.contactPhone || group.contactEmail) && <p className="mt-1 break-words text-xs text-stone-500">{[group.contactName, group.contactPhone, group.contactEmail].filter(Boolean).join(" · ")}</p>}
-                <ul className="mt-3 flex flex-wrap gap-1.5">{group.guests.map((guest) => <li key={guest.id} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">{guest.displayName}{guest.guestAccount ? " · cuenta activa" : ""}</li>)}</ul>
+                <ul className="mt-3 flex flex-wrap gap-1.5">{group.guests.filter((guest) => !guest.revokedAt).map((guest) => <li key={guest.id} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">{guest.displayName}{guest.guestAccount ? " · cuenta activa" : ""}</li>)}</ul>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
+                <button className="rounded-xl border border-[#b68a70] px-3 py-2 text-xs font-semibold text-[#73363b] hover:bg-[#faf7f1]" type="button" onClick={() => toggleEditingGroup(group)}>{editingGroupId === group.id ? "Cerrar edición" : "Editar familia"}</button>
                 <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50" type="button" onClick={() => void rotateFamilyInvitation(group)}>{group.revokedAt ? "Reactivar página" : "Renovar enlace familiar"}</button>
                 {!group.revokedAt && <button className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50" type="button" onClick={() => void revokeFamily(group)}>Revocar página</button>}
               </div>
             </div>
+            {editingGroupId === group.id && editDraft && <form className="mt-4 rounded-2xl border border-[#eadfd3] bg-[#faf7f1] p-4 sm:p-5" onSubmit={(event) => void saveFamilyGroup(event, group.id)}>
+              <div>
+                <h6 className="font-semibold text-stone-900">Editar familia e invitados</h6>
+                <p className="mt-1 text-sm text-stone-600">Actualiza los datos o ajusta cuántas personas están invitadas. Si quitas a alguien, su QR dejará de funcionar; sus fotos seguirán en el álbum.</p>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <TextField label="Nombre de la familia o grupo" value={editDraft.familyName} onChange={(value) => changeEditField("familyName", value)} required maxLength={120} />
+                <TextField label="Persona de contacto" value={editDraft.contactName} onChange={(value) => changeEditField("contactName", value)} maxLength={80} />
+                <TextField label="Correo de contacto" type="email" value={editDraft.contactEmail} onChange={(value) => changeEditField("contactEmail", value)} maxLength={254} />
+                <TextField label="WhatsApp de contacto" type="tel" value={editDraft.contactPhone} onChange={(value) => changeEditField("contactPhone", value)} maxLength={30} />
+              </div>
+              <fieldset className="mt-5 space-y-3">
+                <legend className="text-sm font-semibold text-stone-800">Personas invitadas · {editDraft.guests.filter((guest) => guest.active).length} activas</legend>
+                {editDraft.guests.map((guest, index) => <div key={guest.id ?? `new-${index}`} className={`grid gap-3 rounded-2xl p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end ${guest.active ? "bg-white" : "bg-stone-100"}`}>
+                  <TextField label={`Nombre ${index + 1}`} value={guest.displayName} onChange={(value) => changeEditGuest(index, "displayName", value)} required maxLength={80} />
+                  <TextField label="Correo individual (opcional)" type="email" value={guest.email} onChange={(value) => changeEditGuest(index, "email", value)} maxLength={254} />
+                  {guest.id ? <button className={`rounded-xl border px-3 py-2.5 text-sm font-medium ${guest.active ? "border-rose-200 text-rose-700 hover:bg-rose-50" : "border-emerald-200 text-emerald-800 hover:bg-emerald-50"}`} type="button" onClick={() => setEditGuestActive(index, !guest.active)}>{guest.active ? "Quitar" : "Volver a incluir"}</button> : <button className="rounded-xl border border-stone-300 px-3 py-2.5 text-sm text-stone-600 hover:bg-stone-50" type="button" onClick={() => setEditDraft((current) => current ? { ...current, guests: current.guests.filter((_, guestIndex) => guestIndex !== index) } : current)}>Quitar</button>}
+                </div>)}
+                <button className="rounded-xl border border-[#b68a70] px-3.5 py-2.5 text-sm font-semibold text-[#73363b] hover:bg-white disabled:opacity-50" type="button" onClick={() => setEditDraft((current) => current && current.guests.filter((guest) => guest.active).length < 40 ? { ...current, guests: [...current.guests, { displayName: "", email: "", active: true }] } : current)} disabled={editDraft.guests.filter((guest) => guest.active).length >= 40}>+ Agregar persona</button>
+              </fieldset>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <button className="rounded-xl bg-[#73363b] px-4 py-3 text-sm font-semibold text-white hover:bg-[#58272c] disabled:opacity-60" type="submit" disabled={savingGroupId === group.id || editDraft.guests.filter((guest) => guest.active).length < 1}>{savingGroupId === group.id ? "Guardando…" : "Guardar cambios"}</button>
+                <button className="rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 hover:bg-stone-50" type="button" onClick={() => { setEditingGroupId(null); setEditDraft(null); }}>Cancelar</button>
+              </div>
+            </form>}
+            {freshPhotoInvitations?.groupId === group.id && freshPhotoInvitations.invitations.length > 0 && <div className="mt-4 rounded-2xl border border-[#dfc9b6] bg-[#faf5ed] p-4">
+              <p className="mb-3 text-sm font-semibold text-[#73363b]">QRs nuevos para compartir</p>
+              <div className="grid gap-3 lg:grid-cols-2">{freshPhotoInvitations.invitations.map((invite) => <QrCard key={invite.guestId} id={`photo-edited-${invite.guestId}`} title={`Momentia · ${invite.displayName}`} url={invite.url} fileName={`momentia-${invite.displayName}`} />)}</div>
+            </div>}
             {rotatedFamilyUrl?.groupId === group.id && <div className="mt-4 max-w-xl"><QrCard id={`family-rotated-${group.id}`} title="Nueva página familiar" url={rotatedFamilyUrl.url} fileName={`invitacion-${group.familyName}`} /></div>}
             {rotatedFamilyUrl?.groupId === group.id && group.contactPhone && <a className="mt-3 inline-flex rounded-xl bg-[#176b4d] px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#11543c]" href={whatsAppShareUrl(group.contactPhone, rotatedFamilyUrl.url, group.familyName, settings.coupleNames)} target="_blank" rel="noreferrer">Preparar mensaje de WhatsApp</a>}
             {rotatedFamilyUrl?.groupId === group.id && group.contactEmail && <a className="ml-2 mt-3 inline-flex rounded-xl border border-[#bca9a0] px-3.5 py-2.5 text-xs font-semibold text-[#73363b] transition hover:bg-stone-50" href={emailShareUrl(group.contactEmail, rotatedFamilyUrl.url, group.familyName, settings.coupleNames)}>Preparar correo</a>}
             <div className="mt-4 grid gap-2 border-t border-stone-100 pt-4 sm:grid-cols-2">
-              {group.guests.map((guest) => <div key={guest.id} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-stone-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+              {group.guests.filter((guest) => !guest.revokedAt).map((guest) => <div key={guest.id} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-stone-50 p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0"><p className="truncate text-sm font-medium text-stone-800">{guest.displayName}</p><p className="text-xs text-stone-500">{guest.guestAccount ? "Puede volver con su cuenta" : guest.inviteLinks.length ? "QR personal creado" : "Sin QR personal"}</p></div>
                 <button className="shrink-0 rounded-lg border border-stone-300 bg-white px-2.5 py-2 text-xs font-semibold text-stone-700 hover:border-[#b68a70] hover:text-[#73363b]" type="button" onClick={() => void rotatePhotoLink(group, guest.id)}>{guest.inviteLinks.length ? "Renovar QR Momentia" : "Crear QR Momentia"}</button>
                 {rotatedPhotoUrl?.guestId === guest.id && <div className="sm:col-span-2"><QrCard id={`photo-rotated-${guest.id}`} title={`QR Momentia · ${guest.displayName}`} url={rotatedPhotoUrl.url} fileName={`momentia-${guest.displayName}`} /></div>}
