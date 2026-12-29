@@ -23,6 +23,17 @@ const configuredOrigin = new URL(process.env.APP_ORIGIN ?? "http://localhost:517
 if (configuredOrigin.pathname !== "/" || configuredOrigin.search || configuredOrigin.hash) {
   throw new Error("APP_ORIGIN debe ser un origen sin ruta, consulta ni fragmento.");
 }
+const additionalAllowedOrigins = (process.env.APP_ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+  .map((origin) => {
+    const parsed = new URL(origin);
+    if (parsed.pathname !== "/" || parsed.search || parsed.hash || parsed.username || parsed.password) {
+      throw new Error("Cada valor de APP_ALLOWED_ORIGINS debe ser un origen sin ruta, consulta ni credenciales.");
+    }
+    return parsed.origin;
+  });
 const app = createApp(
   prisma,
   configuredOrigin.origin,
@@ -30,6 +41,8 @@ const app = createApp(
   uploadConfig,
   trustProxyHops,
   passwordRecoveryMailer,
+  "momentia",
+  additionalAllowedOrigins,
 );
 const server = app.listen(port, "0.0.0.0", () => {
   console.info(`Momentia API escuchando en el puerto ${port}`);

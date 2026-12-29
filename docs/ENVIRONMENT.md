@@ -1,6 +1,6 @@
 # Variables de entorno
 
-La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN` y `NODE_ENV`. La web usa el proxy de Vite durante desarrollo. Las cargas se deshabilitan si no se configura R2; las variables de cuenta, bucket y credenciales de R2 deben configurarse juntas. No pongas credenciales reales en este archivo ni en Git. Usa un gestor de secretos en producción.
+La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN`, `APP_ALLOWED_ORIGINS` y `NODE_ENV`. La web usa el proxy de Vite durante desarrollo. Las cargas se deshabilitan si no se configura R2; las variables de cuenta, bucket y credenciales de R2 deben configurarse juntas. No pongas credenciales reales en este archivo ni en Git. Usa un gestor de secretos en producción.
 
 | Variable | Necesaria | Secreto | Propósito |
 | --- | --- | --- | --- |
@@ -9,6 +9,7 @@ La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN` y `NODE_ENV`. La web usa el 
 | `POSTGRES_HOST_PORT` | No | No | Puerto local expuesto por Compose en `127.0.0.1`; predeterminado `5433`. PostgreSQL sigue escuchando en `5432` dentro del contenedor. |
 | `API_TRUST_PROXY_HOPS` | No | No | Número de proxies confiables delante de Express para obtener la IP cliente de forma correcta; predeterminado `0`. Configura solo la cantidad real de saltos, nunca un booleano de confianza global. |
 | `APP_ORIGIN` | Sí | No | Origen público de la app; validar para CORS y enlaces de invitación. |
+| `APP_ALLOWED_ORIGINS` | No | No | Orígenes HTTP/HTTPS exactos adicionales aceptados por la API, separados por comas. Útil en desarrollo para permitir `localhost` y la IP LAN a la vez. `APP_ORIGIN` sigue siendo el origen usado para crear invitaciones y enlaces de recuperación. |
 | `DATABASE_URL` | Sí | Sí en producción | Conexión PostgreSQL usada por la aplicación. En `.env.example` solo apunta al PostgreSQL local de Compose, que está limitado a loopback y usa autenticación `trust`; esa configuración no es apta para producción. |
 | `RESEND_API_KEY` | Para recuperación por correo | Sí | Clave de Resend. Solo en `.env` local o en el gestor de secretos; nunca en Git. |
 | `RESEND_FROM_EMAIL` | Para recuperación por correo | No | Remitente verificado en Resend, por ejemplo `Momentia <no-reply@tu-dominio>`; se configura junto con `RESEND_API_KEY`. |
@@ -26,7 +27,7 @@ El límite del producto de 30 fotos por invitado y evento es una regla de negoci
 
 ## CORS del bucket R2
 
-Para cargas desde el navegador, configura el bucket privado para aceptar solicitudes `PUT` desde el origen exacto indicado por `APP_ORIGIN` y la cabecera `Content-Type`. No habilites orígenes comodín. La API no necesita que el bucket sea público.
+Para cargas desde el navegador, configura el bucket privado para aceptar solicitudes `PUT` desde cada origen que abras en el navegador, incluida `APP_ORIGIN` y cualquier origen local adicional, y la cabecera `Content-Type`. No habilites orígenes comodín. La API no necesita que el bucket sea público.
 
 ## Desarrollo local
 

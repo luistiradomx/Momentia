@@ -85,6 +85,7 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
     0,
     { sendPasswordReset: async (message) => { sentResetMessages.push(message); } },
     `acceptance-${suffix}`,
+    ["http://localhost:5173"],
   );
   const sharedLimitBucket = `acceptance-${suffix}`;
   app.get("/__test/rate-limit-a", createRateLimiter(prisma, sharedLimitBucket, 1, 60_000), (_request, response) => response.sendStatus(204));
@@ -110,6 +111,9 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
       const blocked = await request("/__test/rate-limit-b");
       assert.equal(blocked.status, 429);
       assert.equal(blocked.headers.get("retry-after"), "60");
+      assert.equal((await request("/api/health", { headers: { Origin: appOrigin } })).status, 200);
+      assert.equal((await request("/api/health", { headers: { Origin: "http://localhost:5173" } })).status, 200);
+      assert.equal((await request("/api/health", { headers: { Origin: "http://untrusted.example" } })).status, 403);
     });
 
     await t.test("organizer account, event ownership, invite and revoke", async () => {

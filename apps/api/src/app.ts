@@ -18,8 +18,10 @@ export function createApp(
   trustProxyHops = 0,
   passwordRecoveryMailer: PasswordRecoveryMailer | null = null,
   rateLimitNamespace = "momentia",
+  additionalAllowedOrigins: readonly string[] = [],
 ) {
   const app = express();
+  const allowedOrigins = new Set([appOrigin, ...additionalAllowedOrigins]);
 
   app.disable("x-powered-by");
   app.set("trust proxy", trustProxyHops);
@@ -38,7 +40,7 @@ export function createApp(
   app.use(express.json({ limit: "1mb" }));
   app.use((request, response, next) => {
     const origin = request.get("origin");
-    if (origin && origin !== appOrigin) {
+    if (origin && !allowedOrigins.has(origin)) {
       response.status(403).json({ error: "ORIGIN_NOT_ALLOWED" });
       return;
     }
