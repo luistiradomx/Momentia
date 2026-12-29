@@ -88,7 +88,6 @@ function messageFor(code: string): string {
     GUEST_NOT_FOUND: "No encontramos a esa persona.",
     TOO_MANY_ATTEMPTS: "Hubo muchos intentos. Espera un momento y vuelve a probar.",
     RSVP_CLOSED: "El periodo para confirmar asistencia ya terminó.",
-    RSVP_COUNT_INVALID: "El número de asistentes no coincide con los invitados de esta familia.",
     WEDDING_INVITATION_NOT_FOUND: "Esta invitación ya no está disponible.",
     WEDDING_SETTINGS_REQUIRED: "Guarda primero los datos de la invitación de boda.",
   };
@@ -111,11 +110,6 @@ function downloadQr(id: string, name: string) {
 function formattedDate(value: string): string {
   const date = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
   return new Intl.DateTimeFormat("es-MX", { dateStyle: "full", timeZone: "UTC" }).format(date);
-}
-
-function invitationDate(value: string): string {
-  const date = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
-  return new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(date).toUpperCase();
 }
 
 function whatsAppShareUrl(phone: string, invitationUrl: string, familyName: string, coupleNames: string): string {
@@ -302,7 +296,6 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <TextField label="Nombres de la pareja" value={settings.coupleNames} onChange={(value) => setField("coupleNames", value)} required maxLength={160} />
-          <TextField label="Mensaje de bienvenida" value={settings.welcomeMessage} onChange={(value) => setField("welcomeMessage", value)} required maxLength={280} />
           <TextField label="Lugar de la ceremonia" value={settings.ceremonyVenue} onChange={(value) => setField("ceremonyVenue", value)} required maxLength={140} />
           <TextField label="Hora de la ceremonia" type="time" value={settings.ceremonyTime} onChange={(value) => setField("ceremonyTime", value)} required />
           <TextField label="Dirección de la ceremonia" value={settings.ceremonyAddress} onChange={(value) => setField("ceremonyAddress", value)} required maxLength={240} />
@@ -438,7 +431,6 @@ export function PublicWeddingInvitation({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [rsvpStatus, setRsvpStatus] = useState<"ATTENDING" | "DECLINED">("ATTENDING");
-  const [attendingCount, setAttendingCount] = useState(1);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -447,7 +439,6 @@ export function PublicWeddingInvitation({ token }: { token: string }) {
       if (!current) return;
       setInvitation(result);
       setRsvpStatus(result.rsvpStatus === "DECLINED" ? "DECLINED" : "ATTENDING");
-      setAttendingCount(Math.max(1, result.attendingCount ?? 1));
     }).catch((caught: unknown) => {
       if (current) setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     }).finally(() => { if (current) setLoading(false); });
@@ -462,7 +453,7 @@ export function PublicWeddingInvitation({ token }: { token: string }) {
     try {
       const result = await request<{ status: "ATTENDING" | "DECLINED"; attendingCount: number }>(`/api/wedding-invitations/${encodeURIComponent(token)}/rsvp`, {
         method: "POST",
-        body: JSON.stringify({ status: rsvpStatus, attendingCount: rsvpStatus === "ATTENDING" ? attendingCount : 0, note }),
+        body: JSON.stringify({ status: rsvpStatus, note }),
       });
       setInvitation((current) => current ? { ...current, rsvpStatus: result.status, attendingCount: result.attendingCount } : current);
       setMessage(result.status === "ATTENDING" ? "¡Gracias! Recibimos su confirmación." : "Gracias por avisarnos. Sentiremos que no puedan acompañarnos.");
@@ -476,7 +467,7 @@ export function PublicWeddingInvitation({ token }: { token: string }) {
   if (loading) return <main className="flex min-h-screen items-center justify-center bg-[#eee6da] px-5 text-sm text-[#73363b]">Preparando tu invitación…</main>;
   if (!invitation) return <main className="flex min-h-screen items-center justify-center bg-[#eee6da] px-5"><div className="max-w-md rounded-3xl border border-[#dac9b8] bg-[#faf5ed] p-7 text-center"><p className="font-serif text-2xl text-[#73363b]">Invitación no disponible</p><p className="mt-3 text-sm text-stone-600">{error || messageFor("WEDDING_INVITATION_NOT_FOUND")}</p></div></main>;
 
-  const { settings, event: weddingEvent } = invitation;
+  const { settings } = invitation;
   const deadlinePassed = settings.rsvpDeadline && settings.rsvpDeadline.slice(0, 10) < new Date().toISOString().slice(0, 10);
   return (
     <main className="min-h-screen bg-[#eee6da] text-[#302923]" style={{ fontFamily: "Georgia, serif" }}>
@@ -503,11 +494,7 @@ export function PublicWeddingInvitation({ token }: { token: string }) {
         </div>
 
         <section className="px-[clamp(18px,5vw,60px)] pb-[55px] pt-[22px] text-center">
-          <p className="text-xs tracking-[0.22em] uppercase">{invitationDate(weddingEvent.eventDate)} · QUERÉTARO</p>
-          <h1 className="my-3 text-[clamp(29px,5vw,46px)] font-normal leading-tight text-[#682c32] italic">{settings.coupleNames}</h1>
-          <p className="text-base leading-7">{settings.welcomeMessage}</p>
-
-          <div className="mx-auto my-[26px] h-px max-w-[450px] bg-[#bda398]" />
+          <div className="mx-auto mb-[26px] h-px max-w-[450px] bg-[#bda398]" />
           <div className="grid grid-cols-1 gap-6 min-[571px]:grid-cols-2">
             <EventDetail title="Ceremonia religiosa" venue={settings.ceremonyVenue} address={settings.ceremonyAddress} time={settings.ceremonyTime} mapsUrl={settings.ceremonyMapsUrl} />
             <EventDetail title="Recepción" venue={settings.receptionVenue} address={settings.receptionAddress} time={settings.receptionTime} mapsUrl={settings.receptionMapsUrl} />
@@ -523,7 +510,6 @@ export function PublicWeddingInvitation({ token }: { token: string }) {
             </div>
             {deadlinePassed ? <p className="mt-5 border border-[#c8b6a9] px-4 py-3 text-center text-sm text-stone-600">El periodo para responder ya terminó. Gracias por visitar su invitación.</p> : <form className="mx-auto mt-5 max-w-[510px]" onSubmit={submitRsvp}>
               <label className="mt-[17px] mb-1.5 block font-sans text-sm font-semibold text-stone-700">¿Asistirás?<select className="mt-1.5 w-full rounded-[4px] border border-[#bca9a0] bg-white p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b78440]" value={rsvpStatus} onChange={(event) => setRsvpStatus(event.target.value as "ATTENDING" | "DECLINED")}><option value="ATTENDING">Sí, ahí estaremos</option><option value="DECLINED">Lo sentimos, no podremos asistir</option></select></label>
-              {rsvpStatus === "ATTENDING" && <label className="mt-[17px] mb-1.5 block font-sans text-sm font-semibold text-stone-700">Número de asistentes (incluyéndote)<select className="mt-1.5 w-full rounded-[4px] border border-[#bca9a0] bg-white p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b78440]" value={attendingCount} onChange={(event) => setAttendingCount(Number(event.target.value))}>{Array.from({ length: invitation.guests.length }, (_, index) => index + 1).map((count) => <option key={count} value={count}>{count}</option>)}</select></label>}
               <label className="mt-[17px] mb-1.5 block font-sans text-sm font-semibold text-stone-700">Mensaje para la pareja (opcional)<textarea className="mt-1.5 w-full resize-y rounded-[4px] border border-[#bca9a0] bg-white p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b78440]" rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
               {error && <p className="mt-3 rounded-[4px] bg-rose-50 px-3.5 py-3 font-sans text-sm text-rose-800" role="alert">{error}</p>}
               {message && <p className="mt-3 rounded-[4px] bg-emerald-50 px-3.5 py-3 font-sans text-sm text-emerald-800" role="status">{message}</p>}

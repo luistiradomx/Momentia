@@ -108,7 +108,7 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 
 - [x] Configurar contenido de invitación por evento con diseño editorial adaptable a móvil.
 - [x] Agrupar miembros y contactos por familia; crear una página dinámica pública por grupo.
-- [x] Guardar RSVP familiar con cantidad limitada a miembros activos, plazo opcional y nota.
+- [x] Guardar RSVP familiar con cantidad fijada al total de miembros activos, plazo opcional y nota.
 - [x] Generar QR/enlace familiar y QR/enlace individual de Momentia para cada integrante.
 - [x] Preparar enlaces para compartir por WhatsApp o correo sin enviar mensajes automáticamente.
 - [x] Permitir rotar/revocar la página familiar y renovar accesos individuales de Momentia.
@@ -122,7 +122,7 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 - **P1:** proveedor de email decidido: Resend. La entrega real necesita una clave y remitente verificado en `.env` local o en un gestor de secretos.
 - **Antes de P2:** duración/expiración de invitaciones y semántica final de privacidad.
 - **Antes de P3:** tamaño/tipos máximos y duración de URLs firmadas. **P5:** se adoptó la propuesta de que borrar correctamente una foto elimina su objeto y libera su unidad de cuota.
-- **P7:** la respuesta RSVP es por familia y no admite asistentes por encima de los integrantes activos. No se envían invitaciones desde el servidor; se preparan los mensajes en WhatsApp o email.
+- **P7:** la respuesta RSVP es por familia y el backend fija asistentes al total de integrantes activos de la lista. No se envían invitaciones desde el servidor; se preparan los mensajes en WhatsApp o email.
 - **P4:** semántica inicial fijada: `INVITE_ONLY` es organizador/invitados activos; `GALLERY_LINK` permite lectura de solo lectura a quien tenga el enlace revocable, pero subir siempre requiere invitación individual. **P6:** los eventos archivados se conservan sin purga automática hasta definir un período de retención.
 - **P5:** formato ZIP64, transmisión en streaming, sin enlace temporal reutilizable ni archivo exportado persistente; el borrado correcto libera una unidad de cuota.
 

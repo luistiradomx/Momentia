@@ -72,7 +72,7 @@ Así las reservas pendientes también ocupan cuota y peticiones paralelas no pue
 
 - **Invitación:** crear token aleatorio de alta entropía, guardar hash, mostrar URL/QR una vez y verificar caducidad/revocación en el backend. El invitado crea o usa una cuenta y la membresía resultante queda vinculada a ella.
 - **Acceso posterior:** iniciar sesión como invitado, elegir un evento asociado si hay más de uno y operar dentro de la membresía elegida. Cada invitación nueva se agrega a la cuenta existente tras autenticarla.
-- **Invitación familiar:** una URL/QR revocable muestra los detalles públicos y nombres del grupo, no su teléfono/email. La familia confirma una vez y el número de asistentes no puede superar sus miembros activos.
+- **Invitación familiar:** una URL/QR revocable muestra los detalles públicos y nombres del grupo, no su teléfono/email. La familia confirma una vez; al aceptar, el backend guarda como asistentes a todos los integrantes activos de la lista y no acepta una cantidad desde el navegador.
 - **Acceso a Momentia:** cada miembro recibe su propia URL/QR `/invite/:token`; el alta de grupo no comparte ni aumenta la cuota individual de 30 fotos.
 - **Subida:** validar autorización, número de archivos, tamaño y formato; reservar cuota; firmar `PUT` solo para claves generadas por servidor. El cliente no elige `objectKey` ni puede escribir en otro evento.
 - **Visualización:** listar metadatos mediante API con paginación; firmar `GET` de corta duración tras verificar la política del evento y la invitación.

@@ -31,7 +31,7 @@ Desde la raíz, con PostgreSQL local arriba y `DATABASE_URL` definido en `.env`,
 13. El flujo principal permite abrir la cámara trasera y cargar automáticamente la foto tomada, además de selección múltiple con progreso, éxito y error.
 14. Los secretos y credenciales no aparecen en repositorio, respuestas API ni logs; el bucket y los objetos no son de acceso público.
 15. Solo el organizador dueño puede configurar la invitación y administrar familias. La página familiar muestra los nombres y datos del evento, pero no el contacto ni los QRs privados de Momentia.
-16. El RSVP se guarda por familia, no acepta una cantidad mayor a los integrantes activos y se rechaza cuando la invitación se revoca o termina el plazo configurado.
+16. El RSVP se guarda por familia; al aceptar, el backend registra el total de integrantes activos de esa familia sin aceptar una cantidad enviada por el navegador. Se rechaza si la invitación se revoca o termina el plazo configurado.
 17. Rotar el QR de invitación familiar invalida su URL previa; renovar un QR personal cambia solo el acceso de esa persona y mantiene la cuota de 30 fotos individual.
 18. La página familiar y el formulario RSVP se pueden usar en móvil y muestran horarios, ubicaciones, enlaces de mapa y estado de confirmación con controles legibles.
 
