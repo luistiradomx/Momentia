@@ -31,6 +31,10 @@ Las respuestas API llevan `Cache-Control: no-store`, `X-Content-Type-Options: no
 - Las invitaciones no caducan automáticamente en esta versión; el organizador puede revocarlas o rotarlas.
 - Las URLs firmadas de R2 duran hasta 15 minutos según configuración; el valor predeterminado es 5 minutos.
 
+## Restablecer contraseña en desarrollo local
+
+Las contraseñas se guardan como hashes scrypt y no se pueden descifrar. Para cambiar una contraseña olvidada en la base PostgreSQL local, ejecuta `npm run auth:reset-local-password` desde la raíz. El comando lista las cuentas locales, pide la nueva contraseña dos veces sin mostrarla y actualiza el hash; también invalida las sesiones y tokens de recuperación anteriores. Rechaza `NODE_ENV=production` y bases de datos que no estén en `localhost`.
+
 ## Retención y eliminación
 
 Archivar un evento lo oculta de la lista y bloquea nuevos accesos, pero conserva el evento y sus fotos. No existe purga automática de eventos archivados: se retendrán hasta que se defina una política de eliminación permanente y su período. Esta decisión evita borrar álbumes sin una regla aprobada. El borrado individual de fotos sí es inmediato: requiere que R2 confirme la eliminación, cambia el estado en PostgreSQL y devuelve una unidad de cuota.
