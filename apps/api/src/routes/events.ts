@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { createRateLimiter } from "../lib/rate-limit.js";
 import { requireOrganizer } from "../middleware/require-organizer.js";
+import { isEventAccessOpen } from "../lib/event-access.js";
 
 const eventDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -26,9 +27,9 @@ const eventSelect = {
   updatedAt: true,
 } as const;
 
-function eventResponse<T extends { galleryTokenHash: string | null }>(event: T) {
+function eventResponse<T extends { galleryTokenHash: string | null; eventDate: Date }>(event: T) {
   const { galleryTokenHash, ...safeFields } = event;
-  return { ...safeFields, galleryLinkActive: galleryTokenHash !== null };
+  return { ...safeFields, galleryLinkActive: galleryTokenHash !== null, photoAccessOpen: isEventAccessOpen(event.eventDate) };
 }
 
 function inputError(response: import("express").Response, issues: z.ZodIssue[]) {

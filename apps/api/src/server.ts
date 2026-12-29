@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { createApp } from "./app.js";
 import { readPhotoUploadConfig } from "./lib/photo-upload-config.js";
 import { readPasswordRecoveryMailer } from "./lib/password-recovery.js";
+import { readGalleryTokenEncryptionKey } from "./lib/share-token-crypto.js";
 import { releaseExpiredPhotoReservations } from "./lib/photo-reservations.js";
 
 dotenv.config({ path: "../../.env" });
@@ -19,6 +20,7 @@ if (!Number.isInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 
 const prisma = new PrismaClient();
 const uploadConfig = readPhotoUploadConfig(process.env);
 const passwordRecoveryMailer = readPasswordRecoveryMailer(process.env);
+const galleryTokenEncryptionKey = readGalleryTokenEncryptionKey(process.env);
 const configuredOrigin = new URL(process.env.APP_ORIGIN ?? "http://localhost:5173");
 if (configuredOrigin.pathname !== "/" || configuredOrigin.search || configuredOrigin.hash) {
   throw new Error("APP_ORIGIN debe ser un origen sin ruta, consulta ni fragmento.");
@@ -43,6 +45,7 @@ const app = createApp(
   passwordRecoveryMailer,
   "momentia",
   additionalAllowedOrigins,
+  galleryTokenEncryptionKey,
 );
 const server = app.listen(port, "0.0.0.0", () => {
   console.info(`Momentia API escuchando en el puerto ${port}`);

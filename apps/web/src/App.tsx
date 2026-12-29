@@ -10,6 +10,7 @@ type MomentEvent = {
   eventDate: string;
   coverPhotoId: string | null;
   galleryLinkActive: boolean;
+  photoAccessOpen: boolean;
 };
 type EventInput = { name: string; eventDate: string };
 type SharedEvent = {
@@ -43,6 +44,10 @@ function errorMessage(code: string): string {
     EVENT_ACCESS_NOT_FOUND: "Este QR venció o fue revocado. Pide al organizador el QR vigente.",
     EVENT_ACCESS_REQUIRED: "Vuelve a abrir el QR del evento para continuar.",
     EVENT_NOT_OPEN: "El álbum de este evento todavía está bloqueado.",
+    GALLERY_LINK_NOT_FOUND: "Este evento no tiene un QR activo.",
+    GALLERY_LINK_RECOVERY_REQUIRED: "Pega el enlace actual para volver a compartirlo sin cambiar el QR.",
+    GALLERY_LINK_RECOVERY_NOT_CONFIGURED: "No se configuró la clave para guardar y recuperar QR activos.",
+    GALLERY_LINK_RECOVERY_INVALID: "Ese enlace no coincide con el QR activo de este evento.",
     PHOTO_QUOTA_EXCEEDED: "Ya alcanzaste el máximo de 30 fotos desde este navegador para este evento.",
     PHOTO_TOO_LARGE: "Una de las fotos supera el tamaño máximo permitido.",
     PHOTO_STORAGE_NOT_CONFIGURED: "Las cargas de fotos todavía no están habilitadas en este entorno.",
@@ -506,6 +511,8 @@ export default function App() {
                     {galleryEventId === item.id && (
                       <div className="mt-6 border-t border-stone-200 pt-5">
                         <GalleryLinkManager
+                          eventId={item.id}
+                          eventName={item.name}
                           active={item.galleryLinkActive}
                           url={galleryLink?.eventId === item.id ? galleryLink.url : null}
                           onCreate={() => createGalleryLink(item.id)}
@@ -513,24 +520,28 @@ export default function App() {
                         />
                         <div className="my-6 border-t border-stone-100" />
                         <PhotoUploader eventId={item.id} owner onUploaded={() => setGalleryRevision((current) => current + 1)} />
-                        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                          <div>
-                            <h4 className="font-semibold text-stone-900">Administrar álbum</h4>
-                            <p className="mt-1 text-xs text-stone-600">Selecciona la portada, oculta contenido o elimina fotos. La descarga requiere tu sesión.</p>
+                        {item.photoAccessOpen ? <>
+                          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                              <h4 className="font-semibold text-stone-900">Administrar álbum</h4>
+                              <p className="mt-1 text-xs text-stone-600">Selecciona la portada, oculta contenido o elimina fotos. La descarga requiere tu sesión.</p>
+                            </div>
+                            <button className="rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800" type="button" onClick={() => downloadAlbum(item.id)}>Descargar álbum ZIP</button>
                           </div>
-                          <button className="rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800" type="button" onClick={() => downloadAlbum(item.id)}>Descargar álbum ZIP</button>
-                        </div>
-                        <PhotoGallery
-                          key={`${item.id}-${galleryRevision}`}
-                          endpoint={`/api/events/${encodeURIComponent(item.id)}/photos`}
-                          title="Fotos del evento"
-                          manager={{
-                            coverPhotoId: item.coverPhotoId,
-                            onSetCover: (photoId) => setCoverPhoto(item.id, photoId),
-                            onSetHidden: (photoId, hidden) => setPhotoHidden(item.id, photoId, hidden),
-                            onDelete: (photoId) => deletePhoto(item.id, photoId),
-                          }}
-                        />
+                          <PhotoGallery
+                            key={`${item.id}-${galleryRevision}`}
+                            endpoint={`/api/events/${encodeURIComponent(item.id)}/photos`}
+                            title="Fotos del evento"
+                            manager={{
+                              coverPhotoId: item.coverPhotoId,
+                              onSetCover: (photoId) => setCoverPhoto(item.id, photoId),
+                              onSetHidden: (photoId, hidden) => setPhotoHidden(item.id, photoId, hidden),
+                              onDelete: (photoId) => deletePhoto(item.id, photoId),
+                            }}
+                          />
+                        </> : <div className="mt-4 rounded-2xl border border-[#e8d8c5] bg-[#faf5ed] p-4 text-sm leading-6 text-stone-700" role="status">
+                          El álbum está cerrado para todos hasta el {formatDate(item.eventDate)}. Puedes agregar tus fotos ahora; la galería, la moderación y la descarga se habilitarán cuando abra el evento.
+                        </div>}
                       </div>
                     )}
                   </li>
@@ -656,11 +667,15 @@ function PhotoUploader({ eventId, owner = false, onUploaded }: { eventId: string
 }
 
 function GalleryLinkManager({
+  eventId,
+  eventName,
   active,
   url,
   onCreate,
   onRevoke,
 }: {
+  eventId: string;
+  eventName: string;
   active: boolean;
   url: string | null;
   onCreate: () => Promise<void>;
@@ -668,6 +683,28 @@ function GalleryLinkManager({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [restoredUrl, setRestoredUrl] = useState<string | null>(null);
+  const [recoveryUrl, setRecoveryUrl] = useState("");
+  const [needsRecovery, setNeedsRecovery] = useState(false);
+  const currentUrl = url ?? restoredUrl;
+
+  useEffect(() => {
+    if (!active || currentUrl) return;
+    let mounted = true;
+    void apiRequest<{ url: string }>(`/api/events/${encodeURIComponent(eventId)}/gallery-link`).then((result) => {
+      if (mounted) setRestoredUrl(result.url);
+    }).catch((caught: unknown) => {
+      if (!mounted) return;
+      const code = caught instanceof Error ? caught.message : "REQUEST_FAILED";
+      if (code === "GALLERY_LINK_RECOVERY_REQUIRED") {
+        setNeedsRecovery(true);
+        setMessage("Pega el enlace que ya compartiste para volver a mostrar este mismo QR; no lo cambia ni lo revoca.");
+      } else {
+        setMessage(errorMessage(code));
+      }
+    });
+    return () => { mounted = false; };
+  }, [active, currentUrl, eventId]);
 
   async function create() {
     if (active && !window.confirm("El enlace anterior dejará de funcionar. ¿Quieres generar otro?")) return;
@@ -675,6 +712,8 @@ function GalleryLinkManager({
     setMessage(null);
     try {
       await onCreate();
+      setNeedsRecovery(false);
+      setRestoredUrl(null);
       setMessage("Enlace nuevo creado; el anterior quedó revocado.");
     } catch (caught) {
       setMessage(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
@@ -688,6 +727,7 @@ function GalleryLinkManager({
     setMessage(null);
     try {
       await onRevoke();
+      setRestoredUrl(null);
       setMessage("Enlace revocado.");
     } catch (caught) {
       setMessage(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
@@ -696,10 +736,30 @@ function GalleryLinkManager({
     }
   }
 
-  async function copy() {
-    if (!url) return;
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage(null);
     try {
-      await navigator.clipboard.writeText(url);
+      const result = await apiRequest<{ url: string }>(`/api/events/${encodeURIComponent(eventId)}/gallery-link`, {
+        method: "PUT",
+        body: JSON.stringify({ url: recoveryUrl }),
+      });
+      setRestoredUrl(result.url);
+      setRecoveryUrl("");
+      setNeedsRecovery(false);
+      setMessage("QR activo recuperado. El enlace anterior sigue siendo el mismo.");
+    } catch (caught) {
+      setMessage(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    if (!currentUrl) return;
+    try {
+      await navigator.clipboard.writeText(currentUrl);
       setMessage("Enlace copiado.");
     } catch {
       setMessage("No se pudo copiar automáticamente; puedes seleccionar el enlace.");
@@ -710,7 +770,6 @@ function GalleryLinkManager({
     <section aria-label="Enlace de galería">
       <h3 className="font-semibold text-stone-900">QR del evento</h3>
       <p className="mt-1 text-sm leading-5 text-stone-600">Puedes compartir el QR antes; el álbum se abrirá el día del evento. Desde entonces, quien tenga el QR puede ver el álbum y subir hasta 30 fotos desde su navegador, sin crear una cuenta. Renovarlo invalida el QR anterior.</p>
-      {active && !url && <p className="mt-2 text-sm text-amber-800">El QR está activo, pero por seguridad el enlace completo solo se muestra al crearlo. Puedes renovarlo para generar uno nuevo.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60" type="button" onClick={() => void create()} disabled={busy}>
           {busy ? "Procesando…" : active ? "Renovar QR" : "Crear QR"}
@@ -718,17 +777,23 @@ function GalleryLinkManager({
         {active && <button className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60" type="button" onClick={() => void revoke()} disabled={busy}>Revocar QR</button>}
       </div>
       {message && <p className="mt-3 text-sm text-stone-700" role="status">{message}</p>}
-      {url && (
+      {needsRecovery && <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void recover(event)}>
+        <label className="sr-only" htmlFor={`recover-gallery-link-${eventId}`}>Enlace actual del QR</label>
+        <input id={`recover-gallery-link-${eventId}`} className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-3 text-sm" type="url" required value={recoveryUrl} onChange={(event) => setRecoveryUrl(event.target.value)} placeholder={`Pega el enlace que compartiste para ${eventName}`} />
+        <button className="rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60" type="submit" disabled={busy}>{busy ? "Guardando…" : "Recuperar QR actual"}</button>
+      </form>}
+      {currentUrl && (
         <div className="mt-4 flex flex-col items-start gap-4 rounded-2xl bg-stone-50 p-4 sm:flex-row sm:items-center">
           <div className="rounded-xl bg-white p-3">
-            <QRCodeSVG value={url} size={164} level="M" marginSize={2} title="Código QR del enlace de galería" />
+            <QRCodeSVG value={currentUrl} size={164} level="M" marginSize={2} title="Código QR del enlace de galería" />
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-stone-900">QR listo para compartir</p>
-            <code className="mt-2 block break-all text-xs leading-5 text-stone-600">{url}</code>
+            <code className="mt-2 block break-all text-xs leading-5 text-stone-600">{currentUrl}</code>
             <div className="mt-3 flex flex-wrap gap-2">
               <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void copy()}>Copiar enlace</button>
-              <a className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" href={url} target="_blank" rel="noreferrer">Probar QR</a>
+              <a className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" href={currentUrl} target="_blank" rel="noreferrer">Probar QR</a>
+              <a className="rounded-xl bg-[#176b4d] px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-[#11543c]" href={`https://wa.me/?text=${encodeURIComponent(`Te comparto el QR del evento ${eventName}: ${currentUrl}`)}`} target="_blank" rel="noreferrer">Compartir por WhatsApp</a>
             </div>
           </div>
         </div>

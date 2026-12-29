@@ -4,8 +4,8 @@
 
 1. Un organizador inicia sesión y solo ve o administra sus propios eventos.
 2. Un evento permite crear, editar y archivar su nombre/fecha, y administra un solo QR de fotos activo.
-3. Crear o renovar el QR devuelve un enlace `/event/:token`; la base guarda únicamente el hash. Renovar invalida el QR y las sesiones previas.
-4. Antes del día del evento, el QR muestra una pantalla de bloqueo, no crea sesión y no permite leer ni cargar fotos. El acceso abre a las 00:00 de la fecha del evento en `America/Mexico_City`.
+3. Crear o renovar el QR devuelve un enlace `/event/:token`; la base guarda el hash y el token cifrado. Volver a abrir el panel recupera el mismo QR sin rotarlo. Renovar invalida el QR y las sesiones previas.
+4. Antes del día del evento, el QR muestra una pantalla de bloqueo, no crea sesión y no permite leer ni cargar fotos. El organizador puede aportar fotos, pero no ver la galería ni descargar el ZIP. El acceso abre a las 00:00 de la fecha del evento en `America/Mexico_City`.
 5. Abrir un QR vigente en un teléfono desde la fecha del evento permite ver la galería sin registrarse, escribir nombre o facilitar correo.
 6. Una misma sesión de navegador puede subir hasta 30 fotos por evento. La siguiente carga falla desde el backend y no genera una URL firmada nueva.
 7. Reservas concurrentes del mismo navegador no pueden hacer que fotos reservadas más aceptadas superen 30. Cancelar o dejar vencer una reserva devuelve el espacio disponible.
@@ -13,10 +13,11 @@
 9. El organizador puede tomar/subir una foto desde su panel. Esa foto aparece en el álbum y no consume la cuota de 30 de los participantes.
 10. El organizador puede escoger portada, ocultar/restaurar, borrar y descargar el álbum visible como ZIP64 autenticado.
 11. El QR revocado o anterior tras una renovación no abre la galería ni permite cargar. Quien entra con el QR vigente recibe una sesión anónima sin PII.
-12. La cuota se limita por sesión anónima de navegador, no por identidad humana. Un navegador distinto o sin cookie obtiene otra cuota; esto evita recopilar/seguir invitados. Dentro de cada sesión la cuota se valida estrictamente en servidor.
-13. La invitación de boda conserva su diseño, nombres y contactos familiares, QR propio por familia y RSVP. La familia puede confirmar cualquier cantidad entre 1 y las personas activas de su lista; el backend rechaza cantidades superiores. Al declinar, se guarda 0. Ese QR no crea una cuenta ni una sesión de fotos y sigue disponible antes del día del evento.
-14. El panel del organizador tiene acciones claras para editar evento, abrir álbum/QR, configurar invitación de boda y archivar; se puede usar con teclado y en ancho móvil.
-15. Migrar elimina cuentas/sesiones/enlaces fotográficos individuales antiguos, borra los QR previos, mantiene fotos y RSVP, y anonimiza registros fotográficos sin relación familiar.
+12. Los enlaces de QR de evento y las invitaciones familiares activos se pueden volver a mostrar y compartir por WhatsApp sin renovarlos. Para enlaces antiguos sin token cifrado, pegar la URL ya compartida recupera el mismo token; una URL que no corresponda al hash activo se rechaza.
+13. La cuota se limita por sesión anónima de navegador, no por identidad humana. Un navegador distinto o sin cookie obtiene otra cuota; esto evita recopilar/seguir invitados. Dentro de cada sesión la cuota se valida estrictamente en servidor.
+14. La invitación de boda conserva su diseño, nombres y contactos familiares, QR propio por familia y RSVP. La familia puede confirmar cualquier cantidad entre 1 y las personas activas de su lista; el backend rechaza cantidades superiores. Al declinar, se guarda 0. Ese QR no crea una cuenta ni una sesión de fotos y sigue disponible antes del día del evento.
+15. El panel del organizador tiene acciones claras para editar evento, abrir álbum/QR, configurar invitación de boda y archivar; se puede usar con teclado y en ancho móvil.
+16. Migrar elimina cuentas/sesiones/enlaces fotográficos individuales antiguos, borra los QR previos, mantiene fotos y RSVP, y anonimiza registros fotográficos sin relación familiar.
 
 ## Recorrido manual local
 

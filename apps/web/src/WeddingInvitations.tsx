@@ -97,6 +97,9 @@ function messageFor(code: string): string {
     ATTENDING_COUNT_EXCEEDS_INVITED: "La cantidad de asistentes no puede superar las personas invitadas.",
     WEDDING_INVITATION_NOT_FOUND: "Esta invitación ya no está disponible.",
     WEDDING_SETTINGS_REQUIRED: "Guarda primero los datos de la invitación de boda.",
+    INVITATION_LINK_RECOVERY_REQUIRED: "Pega el enlace familiar que ya compartiste para mostrarlo otra vez sin renovarlo.",
+    INVITATION_LINK_RECOVERY_INVALID: "Ese enlace no corresponde a la página activa de esta familia.",
+    GALLERY_LINK_RECOVERY_NOT_CONFIGURED: "No se configuró la clave para guardar y recuperar enlaces QR activos.",
   };
   return messages[code] ?? "No se pudo completar la solicitud. Inténtalo de nuevo.";
 }
@@ -142,6 +145,8 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
   const [notice, setNotice] = useState<string | null>(null);
   const [newGroup, setNewGroup] = useState<NewGroupResult | null>(null);
   const [rotatedFamilyUrl, setRotatedFamilyUrl] = useState<{ groupId: string; url: string } | null>(null);
+  const [familyRecoveryId, setFamilyRecoveryId] = useState<string | null>(null);
+  const [familyRecoveryUrl, setFamilyRecoveryUrl] = useState("");
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<FamilyEditorDraft | null>(null);
   const [savingGroupId, setSavingGroupId] = useState<string | null>(null);
@@ -244,7 +249,41 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
     try {
       const result = await request<{ invitationUrl: string }>(`${base}/groups/${encodeURIComponent(group.id)}/rotate`, { method: "POST" });
       setRotatedFamilyUrl({ groupId: group.id, url: result.invitationUrl });
+      setFamilyRecoveryId(null);
       await loadGroups();
+    } catch (caught) {
+      setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+    }
+  }
+
+  async function shareFamilyInvitation(group: FamilyGroup) {
+    setError(null);
+    try {
+      const result = await request<{ invitationUrl: string }>(`${base}/groups/${encodeURIComponent(group.id)}/link`);
+      setRotatedFamilyUrl({ groupId: group.id, url: result.invitationUrl });
+      setFamilyRecoveryId(null);
+    } catch (caught) {
+      if (caught instanceof Error && caught.message === "INVITATION_LINK_RECOVERY_REQUIRED") {
+        setFamilyRecoveryId(group.id);
+        setError(messageFor(caught.message));
+      } else {
+        setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+      }
+    }
+  }
+
+  async function recoverFamilyInvitation(event: FormEvent<HTMLFormElement>, group: FamilyGroup) {
+    event.preventDefault();
+    setError(null);
+    try {
+      const result = await request<{ invitationUrl: string }>(`${base}/groups/${encodeURIComponent(group.id)}/link`, {
+        method: "PUT",
+        body: JSON.stringify({ url: familyRecoveryUrl }),
+      });
+      setRotatedFamilyUrl({ groupId: group.id, url: result.invitationUrl });
+      setFamilyRecoveryUrl("");
+      setFamilyRecoveryId(null);
+      setNotice(`Se recuperó la invitación de ${group.familyName}; el enlace no cambió.`);
     } catch (caught) {
       setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     }
@@ -255,6 +294,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
     try {
       await request<void>(`${base}/groups/${encodeURIComponent(group.id)}`, { method: "DELETE" });
       setRotatedFamilyUrl(null);
+      setFamilyRecoveryId(null);
       await loadGroups();
     } catch (caught) {
       setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
@@ -427,7 +467,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
         <div className="mt-5 max-w-xl">
           <QrCard id={`family-${newGroup.group.id}`} title="Invitación y confirmación familiar" url={newGroup.invitationUrl} fileName={`invitacion-${newGroup.group.familyName}`} />
         </div>
-        {newGroup.group.contactPhone && <a className="mt-4 inline-flex rounded-xl bg-[#176b4d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#11543c]" href={whatsAppShareUrl(newGroup.group.contactPhone, newGroup.invitationUrl, newGroup.group.familyName, settings.coupleNames)} target="_blank" rel="noreferrer">Preparar invitación en WhatsApp</a>}
+        <a className="mt-4 inline-flex rounded-xl bg-[#176b4d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#11543c]" href={whatsAppShareUrl(newGroup.group.contactPhone ?? "", newGroup.invitationUrl, newGroup.group.familyName, settings.coupleNames)} target="_blank" rel="noreferrer">Preparar invitación en WhatsApp</a>
         {newGroup.group.contactEmail && <a className="ml-0 mt-3 inline-flex rounded-xl border border-[#bca9a0] px-4 py-3 text-sm font-semibold text-[#73363b] transition hover:bg-white sm:ml-2" href={emailShareUrl(newGroup.group.contactEmail, newGroup.invitationUrl, newGroup.group.familyName, settings.coupleNames)}>Preparar correo</a>}
       </div>}
 
@@ -447,10 +487,16 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <button className="rounded-xl border border-[#b68a70] px-3 py-2 text-xs font-semibold text-[#73363b] hover:bg-[#faf7f1]" type="button" onClick={() => toggleEditingGroup(group)}>{editingGroupId === group.id ? "Cerrar edición" : "Editar familia"}</button>
+                {!group.revokedAt && <button className="rounded-xl border border-[#176b4d] px-3 py-2 text-xs font-semibold text-[#176b4d] hover:bg-emerald-50" type="button" onClick={() => void shareFamilyInvitation(group)}>Compartir invitación</button>}
                 <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50" type="button" onClick={() => void rotateFamilyInvitation(group)}>{group.revokedAt ? "Reactivar página" : "Renovar enlace familiar"}</button>
                 {!group.revokedAt && <button className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50" type="button" onClick={() => void revokeFamily(group)}>Revocar página</button>}
               </div>
             </div>
+            {familyRecoveryId === group.id && <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void recoverFamilyInvitation(event, group)}>
+              <label className="sr-only" htmlFor={`recover-family-link-${group.id}`}>Enlace familiar que ya compartiste</label>
+              <input id={`recover-family-link-${group.id}`} className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-3 text-sm" type="url" required value={familyRecoveryUrl} onChange={(event) => setFamilyRecoveryUrl(event.target.value)} placeholder="Pega el enlace original de esta familia" />
+              <button className="rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50" type="submit">Recuperar enlace actual</button>
+            </form>}
             {editingGroupId === group.id && editDraft && <form className="mt-4 rounded-2xl border border-[#eadfd3] bg-[#faf7f1] p-4 sm:p-5" onSubmit={(event) => void saveFamilyGroup(event, group.id)}>
               <div>
                 <h6 className="font-semibold text-stone-900">Editar familia e invitados</h6>
@@ -477,7 +523,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
               </div>
             </form>}
             {rotatedFamilyUrl?.groupId === group.id && <div className="mt-4 max-w-xl"><QrCard id={`family-rotated-${group.id}`} title="Nueva página familiar" url={rotatedFamilyUrl.url} fileName={`invitacion-${group.familyName}`} /></div>}
-            {rotatedFamilyUrl?.groupId === group.id && group.contactPhone && <a className="mt-3 inline-flex rounded-xl bg-[#176b4d] px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#11543c]" href={whatsAppShareUrl(group.contactPhone, rotatedFamilyUrl.url, group.familyName, settings.coupleNames)} target="_blank" rel="noreferrer">Preparar mensaje de WhatsApp</a>}
+            {rotatedFamilyUrl?.groupId === group.id && <a className="mt-3 inline-flex rounded-xl bg-[#176b4d] px-3.5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#11543c]" href={whatsAppShareUrl(group.contactPhone ?? "", rotatedFamilyUrl.url, group.familyName, settings.coupleNames)} target="_blank" rel="noreferrer">Preparar mensaje de WhatsApp</a>}
             {rotatedFamilyUrl?.groupId === group.id && group.contactEmail && <a className="ml-2 mt-3 inline-flex rounded-xl border border-[#bca9a0] px-3.5 py-2.5 text-xs font-semibold text-[#73363b] transition hover:bg-stone-50" href={emailShareUrl(group.contactEmail, rotatedFamilyUrl.url, group.familyName, settings.coupleNames)}>Preparar correo</a>}
 
           </li>)}

@@ -11,10 +11,10 @@
 
 - Nunca guardes credenciales, tokens reales, URLs firmadas, datos personales reales ni archivos fotográficos de usuarios en Git. Usa nombres y valores ficticios en ejemplos.
 - No expongas secretos R2 ni credenciales de PostgreSQL al cliente. Los objetos R2 deben ser privados; entrega acceso temporal mediante URL firmada emitida por el backend después de autorizar al usuario.
-- Guarda hashes de los tokens de invitación, aplica expiración y revocación, y compara credenciales en tiempo constante cuando corresponda.
+- Guarda hashes para validar tokens de sesión. Los QR activos de evento y las invitaciones familiares también pueden guardarse cifrados con AES-256-GCM para que el organizador vuelva a compartirlos; exige `GALLERY_TOKEN_ENCRYPTION_KEY`, mantenla fuera de Git y conserva el hash como verificación. Aplica revocación y compara credenciales en tiempo constante cuando corresponda.
 - Verifica en cada operación que el organizador es dueño del evento o que el invitado tiene una membresía activa para ese evento, vinculada a una cuenta autenticada. El enlace de invitación solo crea esa membresía inicial. No confíes en identificadores enviados por el navegador.
 - Una cuenta de invitado puede vincular varios eventos; al aceptar otro enlace exige la autenticación de esa cuenta y nunca permitas que una sesión seleccione membresías ajenas.
-- Los enlaces de invitación familiar y los enlaces personales de Momentia son credenciales distintas. Guarda solo sus hashes y no devuelvas contactos familiares en rutas públicas.
+- Los enlaces de invitación familiar y los enlaces QR de fotos de Momentia son credenciales distintas. No devuelvas contactos familiares en rutas públicas ni expongas tokens en logs.
 - En un RSVP familiar, permite confirmar entre 1 y el número de integrantes activos; si declinan, guarda 0. Valida el máximo y el plazo en el backend.
 - Valida tipo real, tamaño y contenido de archivos en el servidor. No uses el nombre del archivo proporcionado por el usuario como clave de almacenamiento.
 - Aplica el límite de 30 fotografías por invitado y evento en el backend, contando reservas pendientes y cargas finalizadas. La reserva debe ser atómica en PostgreSQL y resistir peticiones simultáneas; una comprobación previa seguida de una escritura no es suficiente.

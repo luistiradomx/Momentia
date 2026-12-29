@@ -8,6 +8,7 @@ import { ALLOWED_PHOTO_TYPES, MAX_PHOTOS_PER_UPLOAD_REQUEST, PHOTO_RESERVATION_T
 import { streamZip64, type ZipEntry } from "../lib/zip-stream.js";
 import { createRateLimiter } from "../lib/rate-limit.js";
 import { requireOrganizer } from "../middleware/require-organizer.js";
+import { eventOpeningDate, isEventAccessOpen } from "../lib/event-access.js";
 
 const moderationSchema = z.object({ hidden: z.boolean() });
 const ownerUploadRequestSchema = z.object({
@@ -221,9 +222,12 @@ export function createEventPhotoRouter(prisma: PrismaClient, config: PhotoUpload
     const ownerId = response.locals.organizer.id as string;
     const event = await prisma.event.findFirst({
       where: { id: request.params.eventId, ownerId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, eventDate: true },
     });
     if (!event) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    if (!isEventAccessOpen(event.eventDate)) {
+      return response.status(423).json({ error: "EVENT_NOT_OPEN", opensOn: eventOpeningDate(event.eventDate) });
+    }
 
     const page = parseGalleryQuery(request.query);
     if (!page) return response.status(400).json({ error: "INVALID_GALLERY_QUERY" });
@@ -345,9 +349,12 @@ export function createEventPhotoRouter(prisma: PrismaClient, config: PhotoUpload
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
     const event = await prisma.event.findFirst({
       where: { id: request.params.eventId, ownerId: response.locals.organizer.id, deletedAt: null },
-      select: { id: true },
+      select: { id: true, eventDate: true },
     });
     if (!event) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    if (!isEventAccessOpen(event.eventDate)) {
+      return response.status(423).json({ error: "EVENT_NOT_OPEN", opensOn: eventOpeningDate(event.eventDate) });
+    }
 
     response.status(200);
     response.set({

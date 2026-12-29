@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { createRateLimiter } from "../lib/rate-limit.js";
 import { hashSessionToken, newSessionToken } from "../lib/session.js";
+import { decryptShareToken, encryptShareToken } from "../lib/share-token-crypto.js";
 import { requireOrganizer } from "../middleware/require-organizer.js";
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "INVALID_TIME");
@@ -76,6 +77,7 @@ const rsvpSchema = z.object({
   attendingCount: z.number().int().min(0).max(40),
   note: z.string().trim().max(500).nullish().transform((value) => value || null),
 });
+const recoverInvitationUrlSchema = z.object({ url: z.string().trim().url().max(2048) });
 
 const groupSelect = {
   id: true,
@@ -111,7 +113,12 @@ function routeParam(value: string | string[] | undefined): string {
   return typeof value === "string" ? value : value?.[0] ?? "";
 }
 
-export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: string, rateLimitNamespace = "momentia"): Router {
+export function createWeddingInvitationRouter(
+  prisma: PrismaClient,
+  appOrigin: string,
+  encryptionKey: Buffer | null,
+  rateLimitNamespace = "momentia",
+): Router {
   const router = Router();
   const ownerWriteLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:wedding-invitation-write`, 50, 15 * 60 * 1000);
   const publicRsvpLimiter = createRateLimiter(prisma, `${rateLimitNamespace}:wedding-rsvp`, 12, 15 * 60 * 1000, "TOO_MANY_ATTEMPTS");
@@ -157,6 +164,51 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     return response.status(200).json({ groups });
   });
 
+  router.get("/events/:eventId/wedding-invitation/groups/:groupId/link", requireOrganizer(prisma), async (request, response) => {
+    const ownerId = response.locals.organizer.id as string;
+    const eventId = routeParam(request.params.eventId);
+    const groupId = routeParam(request.params.groupId);
+    if (!(await isOwner(prisma, eventId, ownerId))) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    const group = await prisma.invitationGroup.findFirst({
+      where: { id: groupId, eventId, revokedAt: null },
+      select: { tokenHash: true, tokenEncrypted: true },
+    });
+    if (!group) return response.status(404).json({ error: "INVITATION_GROUP_NOT_FOUND" });
+    if (!group.tokenEncrypted) return response.status(409).json({ error: "INVITATION_LINK_RECOVERY_REQUIRED" });
+    if (!encryptionKey) return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
+    try {
+      const token = decryptShareToken(group.tokenEncrypted, encryptionKey);
+      if (hashSessionToken(token) !== group.tokenHash) return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
+      return response.status(200).json({ invitationUrl: groupInvitationUrl(appOrigin, token) });
+    } catch {
+      return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
+    }
+  });
+
+  router.put("/events/:eventId/wedding-invitation/groups/:groupId/link", requireOrganizer(prisma), ownerWriteLimiter, async (request, response) => {
+    const parsed = recoverInvitationUrlSchema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "INVALID_INPUT" });
+    if (!encryptionKey) return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
+    let url: URL;
+    try { url = new URL(parsed.data.url); } catch { return response.status(400).json({ error: "INVALID_INPUT" }); }
+    const match = url.pathname.match(/^\/wedding\/([A-Za-z0-9_-]{43})\/?$/);
+    if (url.origin !== appOrigin || url.search || url.hash || !match) {
+      return response.status(400).json({ error: "INVITATION_LINK_RECOVERY_INVALID" });
+    }
+    const token = match[1]!;
+    const tokenHash = hashSessionToken(token);
+    const ownerId = response.locals.organizer.id as string;
+    const eventId = routeParam(request.params.eventId);
+    const groupId = routeParam(request.params.groupId);
+    if (!(await isOwner(prisma, eventId, ownerId))) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    const updated = await prisma.invitationGroup.updateMany({
+      where: { id: groupId, eventId, revokedAt: null, tokenHash },
+      data: { tokenEncrypted: encryptShareToken(token, encryptionKey) },
+    });
+    if (updated.count === 0) return response.status(409).json({ error: "INVITATION_LINK_RECOVERY_INVALID" });
+    return response.status(200).json({ invitationUrl: groupInvitationUrl(appOrigin, token) });
+  });
+
   router.post("/events/:eventId/wedding-invitation/groups", requireOrganizer(prisma), ownerWriteLimiter, async (request, response) => {
     const ownerId = response.locals.organizer.id as string;
     const eventId = routeParam(request.params.eventId);
@@ -164,6 +216,7 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     if (!(await prisma.weddingInvitationSettings.findUnique({ where: { eventId }, select: { id: true } }))) {
       return response.status(409).json({ error: "WEDDING_SETTINGS_REQUIRED" });
     }
+    if (!encryptionKey) return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
     const parsed = groupSchema.safeParse(request.body);
     if (!parsed.success) return response.status(400).json({ error: "INVALID_INPUT", fields: parsed.error.issues.map((issue) => issue.path.join(".")) });
     const groupToken = newSessionToken();
@@ -177,6 +230,7 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
             contactEmail: parsed.data.contactEmail,
             contactPhone: parsed.data.contactPhone,
             tokenHash: hashSessionToken(groupToken),
+            tokenEncrypted: encryptShareToken(groupToken, encryptionKey),
           },
           select: { id: true, familyName: true, contactName: true, contactEmail: true, contactPhone: true },
         });
@@ -291,10 +345,11 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     const eventId = routeParam(request.params.eventId);
     const groupId = routeParam(request.params.groupId);
     if (!(await isOwner(prisma, eventId, ownerId))) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    if (!encryptionKey) return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
     const group = await prisma.invitationGroup.findFirst({ where: { id: groupId, eventId }, select: { id: true } });
     if (!group) return response.status(404).json({ error: "INVITATION_GROUP_NOT_FOUND" });
     const token = newSessionToken();
-    await prisma.invitationGroup.update({ where: { id: groupId }, data: { tokenHash: hashSessionToken(token), revokedAt: null } });
+    await prisma.invitationGroup.update({ where: { id: groupId }, data: { tokenHash: hashSessionToken(token), tokenEncrypted: encryptShareToken(token, encryptionKey), revokedAt: null } });
     return response.status(201).json({ invitationUrl: groupInvitationUrl(appOrigin, token) });
   });
 
@@ -305,7 +360,7 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     if (!(await isOwner(prisma, eventId, ownerId))) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
     const group = await prisma.invitationGroup.findFirst({ where: { id: groupId, eventId }, select: { id: true } });
     if (!group) return response.status(404).json({ error: "INVITATION_GROUP_NOT_FOUND" });
-    await prisma.invitationGroup.update({ where: { id: groupId }, data: { revokedAt: new Date() } });
+    await prisma.invitationGroup.update({ where: { id: groupId }, data: { revokedAt: new Date(), tokenEncrypted: null } });
     return response.status(204).end();
   });
 

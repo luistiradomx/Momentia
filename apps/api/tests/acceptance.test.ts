@@ -86,6 +86,7 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
     { sendPasswordReset: async (message) => { sentResetMessages.push(message); } },
     `acceptance-${suffix}`,
     ["http://localhost:5173"],
+    Buffer.alloc(32, 7),
   );
   const sharedLimitBucket = `acceptance-${suffix}`;
   app.get("/__test/rate-limit-a", createRateLimiter(prisma, sharedLimitBucket, 1, 60_000), (_request, response) => response.sendStatus(204));

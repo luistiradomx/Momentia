@@ -16,6 +16,10 @@ Este plan incorpora el modelo de QR compartido por evento y mantiene las invitac
 - [x] Mantener el máximo de 30 fotos por sesión de navegador y evento, con reservas concurrentes en PostgreSQL.
 - [x] Revocar sesiones anteriores cuando el organizador rota o revoca el QR.
 - [x] Permitir al organizador subir fotos con su sesión normal y sin cuota de participante.
+- [x] Bloquear la galería y la exportación del organizador hasta la fecha del evento, manteniendo su capacidad de subir fotos.
+- [x] Recuperar y volver a compartir el QR vigente sin rotarlo; cifrar el token recuperable y compartir el enlace por WhatsApp.
+- [x] Recuperar y volver a compartir enlaces activos de evento y familia sin rotarlos; cifrar los tokens recuperables.
+- [x] Recuperar una vez enlaces antiguos pegando la URL original, sin cambiar su token.
 - [x] Retirar cuentas y rutas de acceso individuales de invitado.
 - [x] Mantener QR y RSVP de invitación de boda por familia, sin ligarlos al acceso fotográfico.
 - [x] Reorganizar el panel del evento para reunir QR, subida del organizador y galería.
@@ -25,6 +29,8 @@ Este plan incorpora el modelo de QR compartido por evento y mantiene las invitac
 - [ ] Revisar el panel en teléfono y ajustar accesibilidad y textos después de la primera prueba.
 
 ## Migración de datos
+
+La migración `20261229000000_reusable_gallery_link_owner_lock` agrega los tokens cifrados del QR del evento y de las invitaciones familiares. Los QR existentes conservan sus hashes y siguen funcionando. Como el token original no se puede derivar del hash, si se tiene el enlace original se pega en el panel una sola vez para cifrarlo y volver a compartir ese mismo QR; si no, hace falta renovarlo. Configurar `GALLERY_TOKEN_ENCRYPTION_KEY` antes de crear o recuperar QR.
 
 `20261224000000_shared_event_qr` elimina los modelos y tablas de cuenta de invitado, enlace individual y sesión antigua, y borra los tokens de QR previos. Conserva las fotos previas. Los registros de fotos sin grupo familiar se convierten a registros genéricos `Invitado` sin email; no son accesibles hasta que el organizador emita un QR nuevo para el evento. Las invitaciones de boda y sus nombres permanecen. Aplicar la migración después de respaldar la base local si se quiere conservar un punto de recuperación.
 

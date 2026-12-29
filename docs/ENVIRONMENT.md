@@ -1,6 +1,6 @@
 # Variables de entorno
 
-La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN`, `APP_ALLOWED_ORIGINS` y `NODE_ENV`. La web usa el proxy de Vite durante desarrollo. Las cargas se deshabilitan si no se configura R2; las variables de cuenta, bucket y credenciales de R2 deben configurarse juntas. No pongas credenciales reales en este archivo ni en Git. Usa un gestor de secretos en producción.
+La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN`, `APP_ALLOWED_ORIGINS`, `GALLERY_TOKEN_ENCRYPTION_KEY` y `NODE_ENV`. La web usa el proxy de Vite durante desarrollo. Las cargas se deshabilitan si no se configura R2; las variables de cuenta, bucket y credenciales de R2 deben configurarse juntas. No pongas credenciales reales en este archivo ni en Git. Usa un gestor de secretos en producción.
 
 | Variable | Necesaria | Secreto | Propósito |
 | --- | --- | --- | --- |
@@ -10,6 +10,7 @@ La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN`, `APP_ALLOWED_ORIGINS` y `NO
 | `API_TRUST_PROXY_HOPS` | No | No | Número de proxies confiables delante de Express para obtener la IP cliente de forma correcta; predeterminado `0`. Configura solo la cantidad real de saltos, nunca un booleano de confianza global. |
 | `APP_ORIGIN` | Sí | No | Origen público de la app; validar para CORS y enlaces de invitación. |
 | `APP_ALLOWED_ORIGINS` | No | No | Orígenes HTTP/HTTPS exactos adicionales aceptados por la API, separados por comas. Útil en desarrollo para permitir `localhost` y la IP LAN a la vez. `APP_ORIGIN` sigue siendo el origen usado para crear invitaciones y enlaces de recuperación. |
+| `GALLERY_TOKEN_ENCRYPTION_KEY` | Sí para crear/recuperar QR | Sí | Clave de 32 bytes, escrita como 64 caracteres hexadecimales. Cifra el token activo del QR para que el organizador pueda volver a mostrar y compartir el mismo enlace; conserva el valor entre reinicios y no lo guardes en Git. |
 | `DATABASE_URL` | Sí | Sí en producción | Conexión PostgreSQL usada por la aplicación. En `.env.example` solo apunta al PostgreSQL local de Compose, que está limitado a loopback y usa autenticación `trust`; esa configuración no es apta para producción. |
 | `RESEND_API_KEY` | Para recuperación por correo | Sí | Clave de Resend. Solo en `.env` local o en el gestor de secretos; nunca en Git. |
 | `RESEND_FROM_EMAIL` | Para recuperación por correo | No | Remitente verificado en Resend, por ejemplo `Momentia <no-reply@tu-dominio>`; se configura junto con `RESEND_API_KEY`. |
@@ -24,6 +25,10 @@ La API consume `PORT`, `DATABASE_URL`, `APP_ORIGIN`, `APP_ALLOWED_ORIGINS` y `NO
 | `READ_URL_TTL_SECONDS` | No | No | Duración de URL firmada para mostrar una foto; predeterminado 300 segundos, máximo 900. |
 
 El límite del producto de 30 fotos por invitado y evento es una regla de negocio fija, validada en backend y base de datos; no debe poder elevarse cambiando una variable del entorno. Se aceptan JPEG, PNG y WebP y se inspecciona la firma del archivo al confirmarlo. Las URLs de carga y lectura duran 5 minutos por defecto; la reserva se libera tras 15 minutos si no se completa. No se necesita clave pública R2: el bucket permanece privado y entrega acceso con URLs firmadas.
+
+Genera la clave una sola vez y guárdala en `.env` local o en el gestor de secretos: `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Si la cambias o la pierdes, la API ya no podrá recuperar enlaces QR cifrados; los tokens activos seguirán validados por su hash, pero tendrás que guardar la clave usada para mostrarlos de nuevo.
+
+Los QR de evento y páginas familiares activos creados antes de esta mejora solo tienen el hash guardado y no se pueden descifrar. Para conservarlos, pega una vez la URL original en el panel del organizador; la API verificará que corresponda al enlace activo y guardará el token cifrado. Esto conserva el mismo QR. Si no tienes esa URL, habrá que renovarlo una vez.
 
 ## CORS del bucket R2
 

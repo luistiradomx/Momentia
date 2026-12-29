@@ -19,6 +19,7 @@ export function createApp(
   passwordRecoveryMailer: PasswordRecoveryMailer | null = null,
   rateLimitNamespace = "momentia",
   additionalAllowedOrigins: readonly string[] = [],
+  galleryTokenEncryptionKey: Buffer | null = null,
 ) {
   const app = express();
   const allowedOrigins = new Set([appOrigin, ...additionalAllowedOrigins]);
@@ -52,9 +53,9 @@ export function createApp(
   app.use("/api/event-access", createEventAccessRouter(prisma, secureCookies, rateLimitNamespace));
   app.use("/api/events/:eventId/visitor/photos", createPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
   app.use("/api/events", createEventPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
-  app.use("/api/events", createGalleryLinkRouter(prisma, appOrigin, rateLimitNamespace));
+  app.use("/api/events", createGalleryLinkRouter(prisma, appOrigin, galleryTokenEncryptionKey, rateLimitNamespace));
   app.use("/api/gallery", createPublicGalleryRouter(prisma, uploadConfig, rateLimitNamespace));
-  app.use("/api", createWeddingInvitationRouter(prisma, appOrigin, rateLimitNamespace));
+  app.use("/api", createWeddingInvitationRouter(prisma, appOrigin, galleryTokenEncryptionKey, rateLimitNamespace));
 
   app.get("/api/health", async (_request, response) => {
     try {

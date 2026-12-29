@@ -72,16 +72,17 @@ model Event {
   owner            User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name             String
   eventDate        DateTime     @db.Date
-  galleryTokenHash String?      @unique
-  coverPhotoId     String?      @unique
-  coverPhoto       Photo?       @relation("EventCover", fields: [coverPhotoId], references: [id], onDelete: SetNull)
-  guests           Guest[]
-  photos           Photo[]      @relation("EventPhotos")
-  weddingSettings  WeddingInvitationSettings?
-  invitationGroups InvitationGroup[]
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
-  deletedAt        DateTime?
+  galleryTokenHash      String?      @unique
+  galleryTokenEncrypted String?
+  coverPhotoId          String?      @unique
+  coverPhoto            Photo?       @relation("EventCover", fields: [coverPhotoId], references: [id], onDelete: SetNull)
+  guests                Guest[]
+  photos                Photo[]      @relation("EventPhotos")
+  weddingSettings       WeddingInvitationSettings?
+  invitationGroups      InvitationGroup[]
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+  deletedAt             DateTime?
 
   @@index([ownerId, createdAt])
 }
@@ -137,7 +138,8 @@ model InvitationGroup {
   contactName    String?
   contactEmail   String?
   contactPhone   String?
-  tokenHash      String           @unique
+  tokenHash      String            @unique
+  tokenEncrypted String?
   revokedAt      DateTime?
   rsvpStatus     WeddingRsvpStatus @default(PENDING)
   attendingCount Int?
