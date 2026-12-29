@@ -19,6 +19,12 @@ enum PhotoStatus {
   DELETED
 }
 
+enum WeddingRsvpStatus {
+  PENDING
+  ATTENDING
+  DECLINED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -76,6 +82,8 @@ model Event {
   coverPhoto       Photo?       @relation("EventCover", fields: [coverPhotoId], references: [id], onDelete: SetNull)
   guests           Guest[]
   photos           Photo[]      @relation("EventPhotos")
+  weddingSettings  WeddingInvitationSettings?
+  invitationGroups InvitationGroup[]
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
   deletedAt        DateTime?
@@ -89,6 +97,8 @@ model Guest {
   event               Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
   guestAccountId      String?
   guestAccount        GuestAccount? @relation(fields: [guestAccountId], references: [id], onDelete: SetNull)
+  invitationGroupId   String?
+  invitationGroup     InvitationGroup? @relation(fields: [invitationGroupId], references: [id], onDelete: SetNull)
   displayName         String
   email               String?
   reservedPhotoCount  Int          @default(0)
@@ -101,7 +111,52 @@ model Guest {
 
   @@unique([eventId, email])
   @@index([guestAccountId])
+  @@index([invitationGroupId])
   @@index([eventId])
+}
+
+model WeddingInvitationSettings {
+  id                 String   @id @default(cuid())
+  eventId            String   @unique
+  event              Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  coupleNames        String
+  welcomeMessage     String   @default("Nos encantará compartir este día contigo.")
+  ceremonyVenue      String
+  ceremonyAddress    String
+  ceremonyTime       String
+  ceremonyMapsUrl    String?
+  receptionVenue     String
+  receptionAddress   String
+  receptionTime      String
+  receptionMapsUrl   String?
+  attire             String?
+  rsvpDeadline       DateTime? @db.Date
+  footerNote         String?
+  heroImageUrl       String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model InvitationGroup {
+  id             String           @id @default(cuid())
+  eventId        String
+  event          Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  familyName     String
+  contactName    String?
+  contactEmail   String?
+  contactPhone   String?
+  tokenHash      String           @unique
+  revokedAt      DateTime?
+  rsvpStatus     WeddingRsvpStatus @default(PENDING)
+  attendingCount Int?
+  rsvpNote       String?
+  respondedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  guests         Guest[]
+
+  @@index([eventId, createdAt])
+  @@index([eventId, rsvpStatus])
 }
 
 model GuestAccount {

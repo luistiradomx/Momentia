@@ -7,6 +7,7 @@ import { createInviteRouter } from "./routes/invites.js";
 import { createPhotoRouter } from "./routes/photos.js";
 import { createEventPhotoRouter } from "./routes/event-photos.js";
 import { createGalleryLinkRouter, createPublicGalleryRouter } from "./routes/gallery.js";
+import { createWeddingInvitationRouter } from "./routes/wedding-invitations.js";
 import type { PhotoUploadConfig } from "./lib/photo-upload-config.js";
 import type { PasswordRecoveryMailer } from "./lib/password-recovery.js";
 
@@ -55,6 +56,7 @@ export function createApp(
   app.use("/api/guest", createGuestRouter(prisma, secureCookies, rateLimitNamespace));
   app.use("/api/guest/photos", createPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
   app.use("/api/gallery", createPublicGalleryRouter(prisma, uploadConfig, rateLimitNamespace));
+  app.use("/api", createWeddingInvitationRouter(prisma, appOrigin, rateLimitNamespace));
 
   app.get("/api/health", async (_request, response) => {
     try {

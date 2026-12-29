@@ -14,6 +14,8 @@
 - Guarda hashes de los tokens de invitación, aplica expiración y revocación, y compara credenciales en tiempo constante cuando corresponda.
 - Verifica en cada operación que el organizador es dueño del evento o que el invitado tiene una membresía activa para ese evento, vinculada a una cuenta autenticada. El enlace de invitación solo crea esa membresía inicial. No confíes en identificadores enviados por el navegador.
 - Una cuenta de invitado puede vincular varios eventos; al aceptar otro enlace exige la autenticación de esa cuenta y nunca permitas que una sesión seleccione membresías ajenas.
+- Los enlaces de invitación familiar y los enlaces personales de Momentia son credenciales distintas. Guarda solo sus hashes y no devuelvas contactos familiares en rutas públicas.
+- Limita cada RSVP familiar al número de integrantes activos y valida el plazo de confirmación en el backend.
 - Valida tipo real, tamaño y contenido de archivos en el servidor. No uses el nombre del archivo proporcionado por el usuario como clave de almacenamiento.
 - Aplica el límite de 30 fotografías por invitado y evento en el backend, contando reservas pendientes y cargas finalizadas. La reserva debe ser atómica en PostgreSQL y resistir peticiones simultáneas; una comprobación previa seguida de una escritura no es suficiente.
 - No registres tokens, contraseñas, URL firmadas ni datos sensibles en logs.

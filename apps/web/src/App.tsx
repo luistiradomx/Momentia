@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { PhotoGallery } from "./PhotoGallery";
+import { PublicWeddingInvitation, WeddingInvitationManager } from "./WeddingInvitations";
 
 type Organizer = { id: string; email: string; displayName: string };
 type EventPrivacy = "INVITE_ONLY" | "GALLERY_LINK";
@@ -104,6 +105,8 @@ export default function App() {
   const [publicGalleryToken, setPublicGalleryToken] = useState<string | null>(null);
   const [galleryEventId, setGalleryEventId] = useState<string | null>(null);
   const [galleryLink, setGalleryLink] = useState<{ eventId: string; url: string } | null>(null);
+  const [weddingEventId, setWeddingEventId] = useState<string | null>(null);
+  const [weddingInvitationToken, setWeddingInvitationToken] = useState<string | null>(null);
 
   async function loadEvents() {
     const result = await apiRequest<{ events: MomentEvent[] }>("/api/events");
@@ -125,6 +128,12 @@ export default function App() {
         const galleryMatch = window.location.pathname.match(/^\/gallery\/([A-Za-z0-9_-]{43})$/);
         if (galleryMatch) {
           setPublicGalleryToken(galleryMatch[1]!);
+          if (active) setReady(true);
+          return;
+        }
+        const weddingInvitationMatch = window.location.pathname.match(/^\/wedding\/([A-Za-z0-9_-]{43})$/);
+        if (weddingInvitationMatch) {
+          setWeddingInvitationToken(weddingInvitationMatch[1]!);
           if (active) setReady(true);
           return;
         }
@@ -350,6 +359,15 @@ export default function App() {
     }
   }
 
+  function toggleWeddingManager(eventId: string) {
+    const isOpen = weddingEventId === eventId;
+    setWeddingEventId(isOpen ? null : eventId);
+    setGuestEventId(null);
+    setGuests([]);
+    setInviteUrl(null);
+    setGalleryEventId(null);
+  }
+
   async function loadGuests(eventId: string) {
     const result = await apiRequest<{ guests: Guest[] }>(`/api/events/${encodeURIComponent(eventId)}/invites`);
     setGuests(result.guests);
@@ -430,6 +448,8 @@ export default function App() {
       </main>
     );
   }
+
+  if (weddingInvitationToken) return <PublicWeddingInvitation token={weddingInvitationToken} />;
 
   if (guestAccess) {
     return (
@@ -585,6 +605,9 @@ export default function App() {
                           <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => void toggleGuestManager(item.id)}>
                             {guestEventId === item.id ? "Cerrar invitados" : "Invitados / QR"}
                           </button>
+                          <button className="rounded-xl border border-[#c8b6a9] px-3.5 py-2.5 text-sm font-medium text-[#73363b] hover:bg-[#faf5ed]" type="button" onClick={() => toggleWeddingManager(item.id)}>
+                            {weddingEventId === item.id ? "Cerrar invitación" : "Invitación de boda"}
+                          </button>
                           <button className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50" type="button" onClick={() => void deleteEvent(item)}>Archivar</button>
                         </div>
                       </div>
@@ -600,6 +623,7 @@ export default function App() {
                         />
                       </div>
                     )}
+                    {weddingEventId === item.id && <WeddingInvitationManager eventId={item.id} eventName={item.name} key={`wedding-${item.id}`} />}
                     {galleryEventId === item.id && (
                       <div className="mt-6 border-t border-stone-200 pt-5">
                         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

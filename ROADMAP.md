@@ -1,6 +1,6 @@
 # Roadmap de implementación
 
-La implementación inicial P1–P6 está en `feat/photo-uploads`. Ya existe una migración en curso para cuentas globales de invitado y se rediseñó la galería móvil; la compilación de API y web pasó. Los casos nuevos de cuenta y las pantallas de galería todavía necesitan verificación. Las verificaciones de R2 real, el resto del recorrido E2E móvil, accesibilidad y operación del despliegue siguen pendientes. `main` permanece intacta. El estado detallado está en [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+La implementación inicial P1–P7 está en `feat/photo-uploads`. La cuenta global de invitado y la sección de invitaciones de boda ya tienen modelos y UI inicial; API/web compilan. Falta aplicar las migraciones en la base local y verificar RSVP, rotación de QR y vista móvil. Las verificaciones de R2 real, el resto del recorrido E2E móvil, accesibilidad y operación del despliegue siguen pendientes. `main` permanece intacta. El estado detallado está en [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Fase 0 — Base del proyecto
 
@@ -53,6 +53,14 @@ La implementación inicial P1–P6 está en `feat/photo-uploads`. Ya existe una 
 - Guía inicial de operación: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 - Ejecutar pruebas E2E completas, revisión de accesibilidad y prueba de carga enfocada en reserva simultánea.
 - Resultado: criterios de [pruebas y aceptación](docs/TESTING.md) cubiertos, riesgos conocidos documentados y procedimiento de despliegue/operación listo. La fase tiene endurecimiento inicial, pero sigue pendiente la validación de producción.
+
+## Fase 7 — Invitaciones de boda
+
+- Configurar una invitación editorial por evento con nombres, horarios, ubicaciones y RSVP.
+- Organizar invitadas e invitados por familia y guardar el contacto principal.
+- Crear una página familiar personalizada con QR y una confirmación conjunta limitada a las personas invitadas.
+- Mantener QRs individuales distintos para subir fotos a Momentia y preparar enlaces de compartir sin enviarlos automáticamente.
+- Resultado: las familias ven su invitación y confirman; cada persona abre su propio acceso a Momentia.
 
 ## Decisiones necesarias antes de cerrar fases
 
