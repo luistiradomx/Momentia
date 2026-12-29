@@ -8,6 +8,7 @@ const allowedHosts = [
   ...(previewHost ? [previewHost] : []),
   ".trycloudflare.com",
   ".ngrok-free.app",
+  ".ngrok-free.dev",
   ".ngrok.io",
 ];
 
