@@ -32,3 +32,11 @@ Para cargas desde el navegador, configura el bucket privado para aceptar solicit
 ## Desarrollo local
 
 `.env.example` contiene solo configuración local sin contraseña ni credenciales de Resend/R2. `.env` está ignorado por Git. En Compose la base local escucha solo en `127.0.0.1:5433` por defecto, configurable con `POSTGRES_HOST_PORT`, y usa autenticación `trust` para evitar guardar una contraseña de desarrollo; esta opción solo es apropiada para el contenedor local aislado. La recuperación de contraseña queda deshabilitada hasta configurar ambos valores de Resend y verificar el dominio remitente. Producción debe usar autenticación y transporte seguro con URLs y credenciales inyectadas por el gestor de secretos. No copiar secretos de producción a desarrollo ni incluir credenciales en scripts, fixtures o capturas.
+
+### Compartir una instancia local temporalmente
+
+Para probar desde otra red sin dominio propio, deja la API y Vite ejecutándose y abre un túnel temporal hacia `http://localhost:5173`, por ejemplo con Cloudflare Quick Tunnel (`cloudflared tunnel --url http://localhost:5173`). El túnel publica la web; Vite reenvía `/api` a la API local en el puerto `3001`. El URL aleatorio funciona solo mientras el túnel y la computadora sigan activos y puede cambiar al reiniciarlo.
+
+Después de copiar el origen HTTPS del túnel, ponlo en `APP_ORIGIN` en el `.env` local. Añade en `APP_ALLOWED_ORIGINS` los orígenes locales que también uses, por ejemplo `http://localhost:5173,http://192.168.1.100:5173` (sustituye por tu IP LAN). Reinicia API y Vite para que tomen los cambios. Para subir fotos desde el enlace público, agrega ese origen HTTPS exacto a CORS de R2 con los métodos de carga necesarios; el URL de Quick Tunnel cambia, así que esta configuración también puede necesitar actualizarse.
+
+El enlace del túnel es accesible desde internet mientras esté activo; compártelo solo con quienes deban probar la app. Para uso permanente, despliega la web y API en un hosting y usa un origen HTTPS estable.

@@ -4,6 +4,12 @@ import tailwindcss from "@tailwindcss/vite";
 
 const previewHost = process.env.CODEX_PREVIEW_HOST?.trim();
 const previewOrigin = process.env.CODEX_PREVIEW_ORIGIN?.trim();
+const allowedHosts = [
+  ...(previewHost ? [previewHost] : []),
+  ".trycloudflare.com",
+  ".ngrok-free.app",
+  ".ngrok.io",
+];
 
 export default defineConfig({
   envDir: "../../",
@@ -12,14 +18,14 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
-    ...(previewHost ? { allowedHosts: [previewHost] } : {}),
+    allowedHosts,
     ...(previewOrigin ? { origin: previewOrigin, hmr: { clientPort: 443 } } : {}),
     proxy: {
       "/api": "http://127.0.0.1:3001",
     },
   },
   preview: {
-    ...(previewHost ? { allowedHosts: [previewHost] } : {}),
+    allowedHosts,
     proxy: {
       "/api": "http://127.0.0.1:3001",
     },
