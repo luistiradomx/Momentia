@@ -35,11 +35,14 @@ Decisión inicial: contraseña con `scrypt`, sesión opaca almacenada como hash 
 
 ### P2 — Invitados y acceso por QR · en curso
 
-Decisión inicial: los enlaces no expiran automáticamente y se pueden revocar o rotar desde el evento; la sesión de invitado dura 12 horas y se renueva al volver a abrir el enlace. El organizador ve el token/QR al crearlo o rotarlo, y la base conserva solo el hash.
+Decisión inicial: los enlaces no expiran automáticamente y se pueden revocar o rotar desde el evento. Al abrir una invitación, el invitado crea una cuenta global o usa la que ya tiene; esa cuenta puede guardar membresías en varios eventos. Después puede volver con su correo y contraseña sin pedir un enlace nuevo. Las sesiones persistentes duran 14 días; la invitación sigue siendo necesaria para vincular cada evento por primera vez. El organizador ve el token/QR al crearlo o rotarlo, y la base conserva solo el hash.
 
 - [x] Generar tokens por invitado/evento y persistir solo su hash.
 - [x] Crear, listar, rotar y revocar invitaciones solo para el evento dueño.
-- [x] Generar QR individuales y canjear el token por una sesión privada de invitado.
+- [x] Generar QR individuales y asociar cada invitación a un invitado/evento.
+- [x] Permitir crear o iniciar una cuenta global al aceptar una invitación.
+- [x] Permitir iniciar sesión después y elegir entre eventos vinculados a la cuenta.
+- [x] Mantener el acceso acotado a cada membresía de evento y respetar revocaciones del organizador.
 - [x] Verificar enlaces inválidos/revocados y aislamiento de sesiones entre eventos.
 
 **Entrega:** enlace/QR abre el evento autorizado y no permite suplantar a otro invitado.
@@ -56,6 +59,7 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 - [ ] Verificar firma, carga y borrado contra bucket R2 de prueba.
 - [x] Conectar selección y carga por tandas desde la interfaz móvil.
 - [x] Agregar captura desde la cámara trasera del teléfono con carga automática al tomar la foto.
+- [x] Confirmar manualmente en un teléfono que la captura y la carga automática funcionan.
 
 **Entrega:** cada invitado puede cargar hasta 30 fotos, incluso con solicitudes simultáneas.
 
@@ -64,12 +68,15 @@ Decisiones iniciales: JPEG/PNG/WebP, 20 MiB máximos por imagen, hasta 10 archiv
 - [x] Listar fotos READY con cursor y límite por invitado y propietario.
 - [x] Emitir URLs GET firmadas cortas; no devolver claves de objeto.
 - [x] Habilitar lectura con enlace cuando la privacidad sea `GALLERY_LINK`; guardar solo el hash y permitir rotación/revocación por el dueño.
-- [x] Mostrar galería adaptable a móvil con estado vacío y carga de páginas adicionales.
+- [x] Mostrar cuadrícula móvil de tres columnas y visor inmersivo con navegación táctil/teclado.
+- [x] Mantener portada, ocultar y borrar dentro del visor del organizador.
 - [x] Revisar acceso cruzado y enlaces de galería inválidos/revocados con la suite API.
 - [ ] Verificar expiración de URLs con R2 y revisar el flujo en viewports móviles.
 - [ ] Conectar R2 real y comprobar navegación/carga en navegador.
 
 **Entrega:** invitados ven y suben fotos solo según la privacidad del evento.
+
+**Pendiente de cierre de P2/P4:** automatizar los casos de cuenta de invitado (crear cuenta desde invitación, aceptar otra invitación con la misma cuenta, login sin enlace, seleccionar evento y revocación) y revisar el nuevo diseño visual en teléfono.
 
 ### P5 — Administración y exportación · implementación inicial
 

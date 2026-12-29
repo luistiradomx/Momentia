@@ -5,7 +5,7 @@ import type { PrismaClient } from "@prisma/client";
 export const SESSION_COOKIE = "momentia_session";
 export const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 export const GUEST_SESSION_COOKIE = "momentia_guest_session";
-export const GUEST_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const GUEST_SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const SCRYPT_COST = 32_768;
 const SCRYPT_KEY_LENGTH = 64;
 
@@ -71,6 +71,22 @@ export async function persistGuestSession(
 ): Promise<void> {
   await prisma.guestSession.create({
     data: { inviteLinkId, tokenHash: hashSessionToken(token), expiresAt },
+  });
+}
+
+export async function persistGuestAccountSession(
+  prisma: Pick<PrismaClient, "guestAccountSession">,
+  accountId: string,
+  activeGuestId: string | null,
+  token: string,
+): Promise<void> {
+  await prisma.guestAccountSession.create({
+    data: {
+      accountId,
+      activeGuestId,
+      tokenHash: hashSessionToken(token),
+      expiresAt: new Date(Date.now() + GUEST_SESSION_TTL_MS),
+    },
   });
 }
 

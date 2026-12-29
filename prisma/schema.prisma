@@ -87,6 +87,8 @@ model Guest {
   id                  String       @id @default(cuid())
   eventId             String
   event               Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  guestAccountId      String?
+  guestAccount        GuestAccount? @relation(fields: [guestAccountId], references: [id], onDelete: SetNull)
   displayName         String
   email               String?
   reservedPhotoCount  Int          @default(0)
@@ -95,9 +97,37 @@ model Guest {
   revokedAt           DateTime?
   inviteLinks         InviteLink[]
   photos              Photo[]
+  activeSessions      GuestAccountSession[] @relation("GuestActiveSession")
 
   @@unique([eventId, email])
+  @@index([guestAccountId])
   @@index([eventId])
+}
+
+model GuestAccount {
+  id           String                @id @default(cuid())
+  email        String                @unique
+  passwordHash String
+  displayName  String
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  guests       Guest[]
+  sessions     GuestAccountSession[]
+}
+
+model GuestAccountSession {
+  id           String       @id @default(cuid())
+  accountId    String
+  account      GuestAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  activeGuestId String?
+  activeGuest  Guest?       @relation("GuestActiveSession", fields: [activeGuestId], references: [id], onDelete: SetNull)
+  tokenHash    String       @unique
+  createdAt    DateTime     @default(now())
+  expiresAt    DateTime
+
+  @@index([accountId, expiresAt])
+  @@index([activeGuestId])
+  @@index([expiresAt])
 }
 
 model InviteLink {

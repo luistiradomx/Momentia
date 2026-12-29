@@ -7,7 +7,7 @@ import { requireOrganizer } from "../middleware/require-organizer.js";
 
 const createGuestSchema = z.object({
   displayName: z.string().trim().min(1).max(80),
-  email: z.string().trim().email().max(254).optional(),
+  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
 });
 
 const guestSelect = {
@@ -15,6 +15,7 @@ const guestSelect = {
   displayName: true,
   email: true,
   revokedAt: true,
+  guestAccount: { select: { id: true, email: true, displayName: true } },
   createdAt: true,
   inviteLinks: {
     where: { revokedAt: null },

@@ -2,7 +2,7 @@
 
 ## Estado del repositorio
 
-El repositorio comenzó como documentación y ahora contiene una implementación inicial en `feat/photo-uploads`: workspaces para API y web, esquema/migraciones Prisma y fases P1–P5 codificadas. La verificación funcional sigue pendiente y R2 requiere un bucket de prueba. Esta arquitectura combina el estado implementado con las decisiones pendientes del roadmap.
+El repositorio comenzó como documentación y ahora contiene una implementación inicial en `feat/photo-uploads`: workspaces para API y web, esquema/migraciones Prisma y fases P1–P6 codificadas. El usuario confirmó manualmente captura móvil; la galería y las cuentas persistentes de invitado están en implementación y su verificación funcional queda pendiente. R2 requiere un bucket de prueba. Esta arquitectura combina el estado implementado con las decisiones pendientes del roadmap.
 
 ## Estructura lógica
 
@@ -22,16 +22,16 @@ La API es la autoridad para autenticación, autorización, límites y cambios de
 
 ## Límites de dominio
 
-- **Autenticación:** cuentas de organizador, sesiones revocables y recuperación de acceso. La primera entrega usa `scrypt` para contraseñas y tokens de sesión aleatorios cuyo hash se guarda en PostgreSQL; el navegador recibe una cookie `HttpOnly`, `SameSite=Lax` y `Secure` en producción. Recuperación queda pendiente de elegir proveedor de correo.
+- **Autenticación:** cuentas separadas de organizador e invitado, sesiones revocables y recuperación de acceso del organizador. Las contraseñas usan `scrypt`; el hash de cada token opaco se guarda en PostgreSQL y el navegador recibe una cookie `HttpOnly`, `SameSite=Lax` y `Secure` en producción. El correo de recuperación del organizador usa Resend. La recuperación de contraseña de invitado está pendiente.
 - **Eventos:** CRUD del organizador, portada, privacidad y comprobación de propiedad.
-- **Invitaciones:** una identidad de invitado por evento con enlaces individuales revocables y QR que contiene el mismo enlace.
+- **Invitaciones:** una membresía de invitado por evento con enlaces individuales revocables y QR. El enlace permite crear o vincular una cuenta global de invitado; esa cuenta puede tener membresías en eventos distintos.
 - **Cargas:** reserva de cuota, autorización de carga, verificación del objeto y transición de estados.
 - **Galería:** paginación de fotos y entrega de URLs firmadas tras validar acceso al evento.
 - **Administración:** eliminación/moderación de fotos y exportación del álbum completo.
 
-La API puede exponerse como REST bajo `/api/v1`. Todas las rutas privadas autentican al organizador o validan un token de invitación; los tokens de invitado solo conceden permisos para su evento. El token sin procesar aparece solo en el enlace compartido y nunca se persiste: la base guarda su hash.
+La API se expone bajo `/api`. Las rutas de propietario autentican al organizador. Las rutas de fotos de invitado exigen una sesión de cuenta más una membresía activa seleccionada; esa membresía determina el invitado y evento autorizados en el servidor. El token de invitación sin procesar aparece solo en el enlace compartido y nunca se persiste: la base guarda su hash.
 
-Por defecto, el enlace individual no caduca automáticamente y el organizador puede revocarlo o rotarlo. Al abrirlo, la API lo canjea por una cookie `HttpOnly` de sesión de invitado con duración de 12 horas; revocar o rotar el enlace invalida sus sesiones asociadas. La aplicación retira el token de la barra de direcciones tras el canje y declara `no-referrer`.
+Por defecto, el enlace individual no caduca automáticamente y el organizador puede revocarlo o rotarlo. Al abrirlo, el invitado crea una cuenta global o inicia sesión con una existente; la API vincula esa cuenta a la membresía del evento y crea una sesión de 14 días. La invitación sigue siendo necesaria para la primera vinculación de cada evento. Iniciar sesión después no necesita un enlace de invitación. La revocación de una membresía invalida el acceso a ese evento aunque la cuenta siga activa para otros. La aplicación retira el token de la barra de direcciones tras aceptarlo y declara `no-referrer`.
 
 La privacidad `INVITE_ONLY` permite ver el álbum al organizador y a invitados con sesión activa. En `GALLERY_LINK`, el organizador puede crear, rotar o revocar un enlace de solo lectura; la base guarda únicamente su hash. Cualquier persona con el token del enlace puede ver las fotos, pero para subirlas sigue necesitando invitación individual. Las URLs firmadas de lectura duran 5 minutos por defecto.
 
@@ -44,12 +44,14 @@ Los nombres son conceptuales; se pueden adaptar al esquema Prisma durante la imp
 | `User` | `id`, `email`, `passwordHash`, `displayName`, `createdAt`, `updatedAt` | Organizador; `email` único normalizado. Tiene sesiones revocables. |
 | `Session` | `id`, `userId`, `tokenHash`, `createdAt`, `expiresAt` | Pertenece a un usuario; hash único del token opaco, nunca el token de cookie. El borrado del usuario elimina sus sesiones. |
 | `Event` | `id`, `ownerId`, `name`, `eventDate`, `privacy`, `galleryTokenHash?`, `coverPhotoId?`, `createdAt`, `updatedAt`, `deletedAt?` | Pertenece a un usuario. Privacidad inicial `INVITE_ONLY`; opcionalmente `GALLERY_LINK` para lectura con enlace. La carga siempre requiere invitación individual. |
-| `Guest` | `id`, `eventId`, `displayName`, `email?`, `reservedPhotoCount`, `acceptedPhotoCount`, `createdAt`, `revokedAt?` | Identidad de invitado en un evento. Restricción `reservedPhotoCount >= 0`, `acceptedPhotoCount >= 0` y suma `<= 30`. Un email puede ser opcional; no se debe asumir unicidad si no se recopila. |
+| `Guest` | `id`, `eventId`, `guestAccountId?`, `displayName`, `email?`, `reservedPhotoCount`, `acceptedPhotoCount`, `createdAt`, `revokedAt?` | Membresía de una cuenta de invitado en un evento. Restricción `reservedPhotoCount >= 0`, `acceptedPhotoCount >= 0` y suma `<= 30`. El email es opcional antes de aceptar la invitación y único por evento cuando está presente. |
+| `GuestAccount` | `id`, `email`, `passwordHash`, `displayName`, `createdAt`, `updatedAt` | Cuenta global con email único y contraseña hasheada. Puede guardar membresías de invitado en varios eventos; no concede acceso a un evento sin la relación `Guest`. |
+| `GuestAccountSession` | `id`, `accountId`, `activeGuestId?`, `tokenHash`, `createdAt`, `expiresAt` | Sesión revocable de una cuenta global; `activeGuestId` selecciona una membresía. La API comprueba que esa membresía pertenece a la cuenta y no está revocada. |
 | `InviteLink` | `id`, `guestId`, `tokenHash`, `expiresAt?`, `revokedAt?`, `createdAt` | Pertenece a un invitado; `tokenHash` único. Permite revocar/rotar enlaces y generar un QR a partir del enlace activo. |
-| `GuestSession` | `id`, `inviteLinkId`, `tokenHash`, `createdAt`, `expiresAt` | Sesión opaca corta asociada a una invitación concreta; revocar/rotar esa invitación invalida también sus sesiones. |
+| `GuestSession` | `id`, `inviteLinkId`, `tokenHash`, `createdAt`, `expiresAt` | Sesión antigua de invitación conservada para compatibilidad durante la transición; las sesiones nuevas se guardan en `GuestAccountSession`. |
 | `Photo` | `id`, `eventId`, `guestId`, `objectKey`, `originalName`, `contentType`, `sizeBytes`, `width?`, `height?`, `status`, `createdAt`, `reservationExpiresAt`, `uploadedAt?`, `hiddenAt?`, `deletedAt?` | Pertenece al evento y al invitado. `objectKey` único; estados `RESERVED`, `READY`, `FAILED`, `DELETED`. `hiddenAt` excluye una foto de galerías y exportaciones públicas sin borrarla. No se guardan bytes en PostgreSQL. |
 
-Índices sugeridos: `Session(tokenHash) UNIQUE`, `Session(userId, expiresAt)`, `Session(expiresAt)`, `Event(ownerId, createdAt)`, `Guest(eventId)`, `InviteLink(tokenHash) UNIQUE`, `GuestSession(tokenHash) UNIQUE`, `GuestSession(inviteLinkId, expiresAt)`, `GuestSession(expiresAt)`, `Photo(eventId, status, createdAt)`, `Photo(eventId, status, hiddenAt, uploadedAt)`, `Photo(guestId, status)` y `Photo(objectKey) UNIQUE`. La portada referencia una foto del mismo evento; validar esa pertenencia también en la capa de servicio o con una restricción/migración específica.
+Índices sugeridos: `Session(tokenHash) UNIQUE`, `Session(userId, expiresAt)`, `Session(expiresAt)`, `Event(ownerId, createdAt)`, `Guest(eventId)`, `Guest(guestAccountId)`, `GuestAccount(email) UNIQUE`, `GuestAccountSession(tokenHash) UNIQUE`, `GuestAccountSession(accountId, expiresAt)`, `GuestAccountSession(expiresAt)`, `InviteLink(tokenHash) UNIQUE`, `GuestSession(tokenHash) UNIQUE`, `GuestSession(inviteLinkId, expiresAt)`, `GuestSession(expiresAt)`, `Photo(eventId, status, createdAt)`, `Photo(eventId, status, hiddenAt, uploadedAt)`, `Photo(guestId, status)` y `Photo(objectKey) UNIQUE`. La portada referencia una foto del mismo evento; validar esa pertenencia también en la capa de servicio o con una restricción/migración específica.
 
 ## Límite de 30 con cargas simultáneas
 
@@ -65,7 +67,8 @@ Así las reservas pendientes también ocupan cuota y peticiones paralelas no pue
 
 ## Flujos de archivos y privacidad
 
-- **Invitación:** crear token aleatorio de alta entropía, guardar hash, mostrar URL/QR una vez y verificar caducidad/revocación en el backend.
+- **Invitación:** crear token aleatorio de alta entropía, guardar hash, mostrar URL/QR una vez y verificar caducidad/revocación en el backend. El invitado crea o usa una cuenta y la membresía resultante queda vinculada a ella.
+- **Acceso posterior:** iniciar sesión como invitado, elegir un evento asociado si hay más de uno y operar dentro de la membresía elegida. Cada invitación nueva se agrega a la cuenta existente tras autenticarla.
 - **Subida:** validar autorización, número de archivos, tamaño y formato; reservar cuota; firmar `PUT` solo para claves generadas por servidor. El cliente no elige `objectKey` ni puede escribir en otro evento.
 - **Visualización:** listar metadatos mediante API con paginación; firmar `GET` de corta duración tras verificar la política del evento y la invitación.
 

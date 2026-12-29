@@ -18,11 +18,22 @@ type Guest = {
   displayName: string;
   email: string | null;
   revokedAt: string | null;
+  guestAccount: { id: string; email: string; displayName: string } | null;
   inviteLinks: Array<{ id: string; expiresAt: string | null }>;
 };
 type GuestAccess = {
   guest: { id: string; displayName: string };
   event: { id: string; name: string; eventDate: string; privacy: EventPrivacy };
+};
+type GuestMembership = {
+  guestId: string;
+  displayName: string;
+  event: { id: string; name: string; eventDate: string; privacy: EventPrivacy };
+};
+type GuestAccountState = {
+  account: { id: string; email: string; displayName: string };
+  memberships: GuestMembership[];
+  activeGuestId: string | null;
 };
 
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -47,7 +58,12 @@ function errorMessage(code: string): string {
     EVENT_NOT_FOUND: "No se encontró ese evento.",
     ORIGIN_NOT_ALLOWED: "La solicitud no coincide con el origen permitido.",
     INVALID_INVITE: "Este enlace no es válido o fue revocado.",
-    GUEST_AUTH_REQUIRED: "La sesión de invitado venció. Abre de nuevo tu enlace o QR.",
+    INVITE_EMAIL_MISMATCH: "Esta invitación está asignada a otro correo. Usa el correo que recibió la invitación.",
+    INVITE_ALREADY_CLAIMED: "Esta invitación ya está vinculada a otra cuenta. Pide al organizador que la revoque y cree otra.",
+    GUEST_NAME_REQUIRED: "Escribe tu nombre para crear la cuenta.",
+    GUEST_ACCOUNT_EXISTS: "Ya existe una cuenta con ese correo. Usa la contraseña de esa cuenta.",
+    GUEST_EVENT_NOT_FOUND: "Ya no tienes acceso a ese evento.",
+    GUEST_AUTH_REQUIRED: "Tu sesión de invitado terminó. Inicia sesión con tu cuenta de invitado.",
     GUEST_EMAIL_ALREADY_INVITED: "Ya existe una invitación para ese correo en este evento.",
     GUEST_NOT_FOUND: "No se encontró a esa persona invitada.",
     PHOTO_QUOTA_EXCEEDED: "Ya alcanzaste el máximo de 30 fotos para este evento.",
@@ -79,6 +95,9 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [guestAccess, setGuestAccess] = useState<GuestAccess | null>(null);
+  const [guestAccount, setGuestAccount] = useState<GuestAccountState | null>(null);
+  const [guestInviteToken, setGuestInviteToken] = useState<string | null>(null);
+  const [guestAuthMode, setGuestAuthMode] = useState(false);
   const [guestEventId, setGuestEventId] = useState<string | null>(null);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
@@ -111,20 +130,25 @@ export default function App() {
         }
         const inviteMatch = window.location.pathname.match(/^\/invite\/([A-Za-z0-9_-]{43})$/);
         if (inviteMatch) {
-          setMode("login");
-          const access = await apiRequest<GuestAccess>("/api/guest/session", {
-            method: "POST",
-            body: JSON.stringify({ token: inviteMatch[1] }),
-          });
-          if (!active) return;
-          setGuestAccess(access);
-          window.history.replaceState(null, "", "/");
+          setGuestInviteToken(inviteMatch[1]!);
+          setGuestAuthMode(true);
           return;
         }
         try {
           const guestResult = await apiRequest<GuestAccess>("/api/guest/me");
           if (!active) return;
           setGuestAccess(guestResult);
+          return;
+        } catch (caught) {
+          if (!(caught instanceof Error) || caught.message !== "GUEST_AUTH_REQUIRED") throw caught;
+        }
+        try {
+          const accountResult = await apiRequest<GuestAccountState>("/api/guest/account/me");
+          if (!active) return;
+          setGuestAccount(accountResult);
+          const selected = accountResult.memberships.find((membership) => membership.guestId === accountResult.activeGuestId);
+          if (selected) setGuestAccess({ guest: { id: selected.guestId, displayName: selected.displayName }, event: selected.event });
+          setGuestAuthMode(true);
           return;
         } catch (caught) {
           if (!(caught instanceof Error) || caught.message !== "GUEST_AUTH_REQUIRED") throw caught;
@@ -359,6 +383,32 @@ export default function App() {
     try {
       await apiRequest<void>("/api/guest/logout", { method: "POST" });
       setGuestAccess(null);
+      setGuestAccount(null);
+      setGuestAuthMode(true);
+      setGuestInviteToken(null);
+    } catch (caught) {
+      setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
+    }
+  }
+
+  function setGuestAccountResult(result: GuestAccountState) {
+    setGuestAccount(result);
+    setGuestAuthMode(true);
+    setGuestInviteToken(null);
+    const selected = result.memberships.find((membership) => membership.guestId === result.activeGuestId);
+    setGuestAccess(selected ? { guest: { id: selected.guestId, displayName: selected.displayName }, event: selected.event } : null);
+    if (window.location.pathname.startsWith("/invite/")) window.history.replaceState(null, "", "/");
+  }
+
+  async function selectGuestEvent(guestId: string) {
+    setError(null);
+    try {
+      const access = await apiRequest<GuestAccess>("/api/guest/account/select-event", {
+        method: "POST",
+        body: JSON.stringify({ guestId }),
+      });
+      setGuestAccess(access);
+      setGuestAccount((current) => current ? { ...current, activeGuestId: guestId } : current);
     } catch (caught) {
       setError(errorMessage(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     }
@@ -388,12 +438,35 @@ export default function App() {
           <p className="text-sm font-semibold tracking-[0.2em] text-rose-700 uppercase">Invitación privada</p>
           <h1 className="mt-5 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">{guestAccess.event.name}</h1>
           <p className="mt-3 text-stone-600">Hola, {guestAccess.guest.displayName}. Tu invitación está activa para este evento.</p>
+          {guestAccount && <div className="mt-5 flex flex-wrap gap-2">
+            <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => setGuestAccess(null)}>Mis eventos</button>
+            <span className="self-center text-xs text-stone-500">Cuenta: {guestAccount.account.email}</span>
+          </div>}
           <GuestPhotoUploader />
           <PhotoGallery endpoint="/api/guest/photos" title="Fotos del evento" />
           {error && <p className="mt-4 text-sm text-rose-800" role="alert">{error}</p>}
-          <button className="mt-6 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => void guestLogout()}>Salir de la invitación</button>
+          <button className="mt-6 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={() => void guestLogout()}>Cerrar sesión</button>
         </section>
       </main>
+    );
+  }
+
+  if (guestAccount) {
+    return <GuestAccountHome account={guestAccount} error={error} onSelect={selectGuestEvent} onLogout={() => void guestLogout()} />;
+  }
+
+  if (guestInviteToken || guestAuthMode) {
+    return (
+      <GuestAccountForm
+        inviteToken={guestInviteToken}
+        onSuccess={setGuestAccountResult}
+        onOrganizerLogin={() => {
+          setGuestInviteToken(null);
+          setGuestAuthMode(false);
+          setError(null);
+          if (window.location.pathname.startsWith("/invite/")) window.history.replaceState(null, "", "/");
+        }}
+      />
     );
   }
 
@@ -437,6 +510,9 @@ export default function App() {
               {mode === "register" ? "Inicia sesión" : mode === "login" ? "Regístrate" : "Inicia sesión"}
             </button>
           </p>
+          <button className="mt-4 w-full text-center text-sm font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={() => { setError(null); setNotice(null); setGuestAuthMode(true); }}>
+            ¿Tienes una invitación? Inicia sesión como invitado
+          </button>
         </section>
       </main>
     );
@@ -674,6 +750,142 @@ function GuestPhotoUploader() {
   );
 }
 
+function GuestAccountForm({
+  inviteToken,
+  onSuccess,
+  onOrganizerLogin,
+}: {
+  inviteToken: string | null;
+  onSuccess: (result: GuestAccountState) => void;
+  onOrganizerLogin: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "");
+    const password = String(form.get("password") ?? "");
+    try {
+      const result = inviteToken
+        ? await apiRequest<GuestAccountState>("/api/guest/account/accept-invite", {
+          method: "POST",
+          body: JSON.stringify({
+            token: inviteToken,
+            email,
+            password,
+            displayName: String(form.get("displayName") ?? "").trim(),
+          }),
+        })
+        : await apiRequest<GuestAccountState>("/api/guest/account/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
+      onSuccess(result);
+    } catch (caught) {
+      const code = caught instanceof Error ? caught.message : "REQUEST_FAILED";
+      setError(errorMessage(code));
+      if (code === "GUEST_ACCOUNT_EXISTS") setNotice("Vuelve a enviar el formulario con la contraseña que ya usas; así se agregará el evento a tu cuenta.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-b from-rose-50/70 via-stone-50 to-stone-100 px-4 py-8 sm:px-8">
+      <section className="w-full max-w-md rounded-[2rem] border border-white bg-white p-6 shadow-[0_24px_70px_-36px_rgba(91,35,48,0.3)] sm:p-9">
+        <p className="text-xs font-semibold tracking-[0.24em] text-rose-700 uppercase">Momentia · Invitados</p>
+        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-stone-950">
+          {inviteToken ? "Únete al álbum" : "Qué bueno verte"}
+        </h1>
+        <p className="mt-3 text-sm leading-6 text-stone-600">
+          {inviteToken
+            ? "Acepta esta invitación y crea tu cuenta. Después podrás volver a todos tus eventos con el mismo correo y contraseña."
+            : "Entra a tu cuenta para volver a los eventos a los que te invitaron."}
+        </p>
+        <form className="mt-7 space-y-4" onSubmit={submit}>
+          {inviteToken && <label className="block text-sm font-medium text-stone-700">
+            Tu nombre <span className="font-normal text-stone-500">(solo si es tu primera vez)</span>
+            <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" name="displayName" autoComplete="name" maxLength={80} />
+          </label>}
+          <label className="block text-sm font-medium text-stone-700">
+            Correo electrónico
+            <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="email" name="email" autoComplete="email" maxLength={254} required />
+          </label>
+          <label className="block text-sm font-medium text-stone-700">
+            Contraseña
+            <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="password" name="password" autoComplete="current-password" minLength={inviteToken ? 12 : 1} maxLength={128} required />
+            {inviteToken && <span className="mt-1 block text-xs font-normal text-stone-500">Si ya tienes cuenta, usa esa contraseña. Para una cuenta nueva, crea una de 12 caracteres o más.</span>}
+          </label>
+          {error && <p className="rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-800" role="alert">{error}</p>}
+          {notice && <p className="rounded-xl bg-amber-50 px-3.5 py-3 text-sm text-amber-900" role="status">{notice}</p>}
+          <button className="w-full rounded-xl bg-rose-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:opacity-60" type="submit" disabled={busy}>
+            {busy ? "Un momento…" : inviteToken ? "Aceptar invitación" : "Iniciar sesión"}
+          </button>
+        </form>
+        <button className="mt-5 w-full text-center text-sm font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={onOrganizerLogin}>
+          Soy organizador
+        </button>
+      </section>
+    </main>
+  );
+}
+
+function GuestAccountHome({
+  account,
+  error,
+  onSelect,
+  onLogout,
+}: {
+  account: GuestAccountState;
+  error: string | null;
+  onSelect: (guestId: string) => void;
+  onLogout: () => void;
+}) {
+  return (
+    <main className="min-h-screen bg-gradient-to-b from-rose-50/70 via-stone-50 to-stone-100 px-4 py-7 sm:px-8 sm:py-10">
+      <div className="mx-auto max-w-3xl">
+        <header className="flex items-center justify-between gap-4">
+          <a className="text-xs font-semibold tracking-[0.22em] text-rose-700 uppercase" href="/">Momentia</a>
+          <button className="rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={onLogout}>Cerrar sesión</button>
+        </header>
+        <section className="mt-12">
+          <p className="text-sm font-semibold text-rose-700">Tu cuenta de invitado</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-950 sm:text-4xl">Tus eventos</h1>
+          <p className="mt-3 text-sm text-stone-600">Hola, {account.account.displayName}. Con esta cuenta puedes volver a tus álbumes sin pedir otro enlace.</p>
+          {error && <p className="mt-5 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{error}</p>}
+          {account.memberships.length === 0 ? (
+            <div className="mt-6 rounded-3xl border border-dashed border-stone-300 bg-white/70 px-5 py-10 text-center">
+              <p className="font-semibold text-stone-900">Todavía no tienes eventos</p>
+              <p className="mt-2 text-sm text-stone-600">Cuando aceptes una invitación, aparecerá aquí.</p>
+            </div>
+          ) : (
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+              {account.memberships.map((membership) => (
+                <li key={membership.guestId}>
+                  <button className="group flex min-h-44 w-full flex-col justify-between rounded-3xl border border-white bg-white p-5 text-left shadow-[0_16px_45px_-34px_rgba(91,35,48,0.45)] transition hover:-translate-y-0.5 hover:border-rose-200 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600" type="button" onClick={() => onSelect(membership.guestId)}>
+                    <span className="flex size-10 items-center justify-center rounded-2xl bg-rose-100 text-lg text-rose-700" aria-hidden="true">✦</span>
+                    <span className="mt-6 block">
+                      <span className="block text-lg font-semibold tracking-tight text-stone-900">{membership.event.name}</span>
+                      <span className="mt-1 block text-sm text-stone-500">{formatDate(membership.event.eventDate)}</span>
+                    </span>
+                    <span className="mt-4 text-sm font-semibold text-rose-700">Abrir álbum <span aria-hidden="true">→</span></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
 function GalleryLinkManager({
   active,
   url,
@@ -883,7 +1095,7 @@ function GuestManager({
   return (
     <section aria-label="Invitaciones del evento">
       <h3 className="text-base font-semibold text-stone-900">Invitados</h3>
-      <p className="mt-1 text-sm leading-5 text-stone-600">Cada persona recibe un enlace y QR propios. Si rotas el enlace, el anterior queda revocado.</p>
+      <p className="mt-1 text-sm leading-5 text-stone-600">Cada persona recibe un enlace y QR propios. Al abrirlo crea o vincula una cuenta y luego puede volver sin pedir otro enlace. Si asignas un correo, deberá usar ese mismo para aceptar.</p>
       <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={submit}>
         <label className="text-sm font-medium text-stone-700">
           Nombre de la persona
@@ -915,15 +1127,16 @@ function GuestManager({
       <ul className="mt-5 divide-y divide-stone-200">
         {guests.map((guest) => {
           const active = !guest.revokedAt && guest.inviteLinks.length > 0;
+          const linked = guest.guestAccount !== null;
           return (
             <li key={guest.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-stone-900">{guest.displayName}</p>
                 {guest.email && <p className="truncate text-xs text-stone-500">{guest.email}</p>}
-                <p className={`mt-1 text-xs ${active ? "text-emerald-700" : "text-stone-500"}`}>{active ? "Invitación activa" : "Sin invitación activa"}</p>
+                <p className={`mt-1 text-xs ${linked ? "text-emerald-700" : active ? "text-amber-700" : "text-stone-500"}`}>{linked ? "Cuenta vinculada" : active ? "Invitación pendiente" : "Sin invitación activa"}</p>
               </div>
               <div className="flex shrink-0 gap-2">
-                <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void rotateGuestInvite(guest.id)}>{active ? "Rotar enlace" : "Crear enlace"}</button>
+                {(!linked || !active) && <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void rotateGuestInvite(guest.id)}>{linked ? "Reactivar acceso" : active ? "Rotar enlace" : "Crear enlace"}</button>}
                 {active && <button className="rounded-xl px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50" type="button" onClick={() => void revokeGuestInvite(guest)}>Revocar</button>}
               </div>
             </li>

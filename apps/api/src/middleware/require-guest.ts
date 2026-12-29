@@ -10,8 +10,37 @@ export function requireGuest(prisma: PrismaClient): RequestHandler {
       return;
     }
 
+    const tokenHash = hashSessionToken(token);
+    const accountSession = await prisma.guestAccountSession.findUnique({
+      where: { tokenHash },
+      select: {
+        expiresAt: true,
+        accountId: true,
+        activeGuest: {
+          select: {
+            id: true,
+            displayName: true,
+            revokedAt: true,
+            guestAccountId: true,
+            event: { select: { id: true, name: true, eventDate: true, privacy: true, deletedAt: true } },
+          },
+        },
+      },
+    });
+
+    if (accountSession && accountSession.expiresAt > new Date()) {
+      const guest = accountSession.activeGuest;
+      if (!guest || guest.revokedAt || guest.event.deletedAt || guest.guestAccountId !== accountSession.accountId) {
+        response.status(401).json({ error: "GUEST_AUTH_REQUIRED" });
+        return;
+      }
+      response.locals.guestAccess = { guest, event: guest.event };
+      next();
+      return;
+    }
+
     const session = await prisma.guestSession.findUnique({
-      where: { tokenHash: hashSessionToken(token) },
+      where: { tokenHash },
       select: {
         expiresAt: true,
         inviteLink: {

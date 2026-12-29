@@ -1,6 +1,6 @@
 # Roadmap de implementación
 
-La implementación inicial P1–P6 está en `feat/photo-uploads`. `npm test` valida los flujos de API contra PostgreSQL y almacenamiento simulado, incluido el límite concurrente, y los límites por IP ya comparten estado en PostgreSQL. Las verificaciones de R2 real, cámara en dispositivos, accesibilidad y operación del despliegue siguen pendientes. `main` permanece intacta. El estado detallado está en [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+La implementación inicial P1–P6 está en `feat/photo-uploads`. Ya existe una migración en curso para cuentas globales de invitado y se rediseñó la galería móvil; la compilación de API y web pasó. Los casos nuevos de cuenta y las pantallas de galería todavía necesitan verificación. Las verificaciones de R2 real, el resto del recorrido E2E móvil, accesibilidad y operación del despliegue siguen pendientes. `main` permanece intacta. El estado detallado está en [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Fase 0 — Base del proyecto
 
@@ -19,9 +19,11 @@ La implementación inicial P1–P6 está en `feat/photo-uploads`. `npm test` val
 ## Fase 2 — Invitaciones individuales
 
 - Crear, rotar y revocar invitaciones por invitado/evento.
+- Permitir que la invitación cree o vincule una cuenta de invitado global reutilizable entre eventos.
+- Dar acceso posterior a los eventos vinculados con email/contraseña, sin requerir otro enlace.
 - Generar enlaces individuales y representación QR; guardar hashes, nunca el token reutilizable en claro.
 - Definir caducidad y tratamiento de enlaces en eventos con distintas opciones de privacidad.
-- Resultado: un invitado puede validar su enlace y queda limitado al evento/permisos concedidos.
+- Resultado: un invitado puede validar su enlace, vincular la membresía y después volver a los álbumes desde su cuenta; cada acceso queda limitado al evento/permisos concedidos.
 
 ## Fase 3 — Carga de fotos y límite concurrente
 
@@ -33,6 +35,7 @@ La implementación inicial P1–P6 está en `feat/photo-uploads`. `npm test` val
 ## Fase 4 — Galería privada y experiencia móvil
 
 - Crear galería paginada con medios servidos por enlaces temporales tras autorización.
+- Presentar las fotos en una cuadrícula móvil de tres columnas y visor inmersivo con navegación táctil.
 - Implementar estados de selección, subida, progreso y recuperación de error en React.
 - Ajustar vistas a móvil y accesibilidad táctil/teclado.
 - Resultado: flujo invitado probado en un viewport móvil y escenarios de acceso privado.
