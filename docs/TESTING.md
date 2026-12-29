@@ -14,7 +14,7 @@
 10. El organizador puede escoger portada, ocultar/restaurar, borrar y descargar el álbum visible como ZIP64 autenticado.
 11. El QR revocado o anterior tras una renovación no abre la galería ni permite cargar. Quien entra con el QR vigente recibe una sesión anónima sin PII.
 12. La cuota se limita por sesión anónima de navegador, no por identidad humana. Un navegador distinto o sin cookie obtiene otra cuota; esto evita recopilar/seguir invitados. Dentro de cada sesión la cuota se valida estrictamente en servidor.
-13. La invitación de boda conserva su diseño, nombres y contactos familiares, QR propio por familia y RSVP. Ese QR no crea una cuenta ni una sesión de fotos y sigue disponible antes del día del evento.
+13. La invitación de boda conserva su diseño, nombres y contactos familiares, QR propio por familia y RSVP. La familia puede confirmar cualquier cantidad entre 1 y las personas activas de su lista; el backend rechaza cantidades superiores. Al declinar, se guarda 0. Ese QR no crea una cuenta ni una sesión de fotos y sigue disponible antes del día del evento.
 14. El panel del organizador tiene acciones claras para editar evento, abrir álbum/QR, configurar invitación de boda y archivar; se puede usar con teclado y en ancho móvil.
 15. Migrar elimina cuentas/sesiones/enlaces fotográficos individuales antiguos, borra los QR previos, mantiene fotos y RSVP, y anonimiza registros fotográficos sin relación familiar.
 
@@ -36,7 +36,7 @@
 - Concurrencia: varias reservas de fotos que compiten por cuota; el total debe permanecer en 30 o menos.
 - Cargas R2: MIME, tamaño, firma binaria, URL vencida, fallo de almacenamiento, cancelación y reintento idempotente.
 - Fotos de organizador: autorización cruzada, límites de request, cuota no incrementada y exportación con ambos orígenes.
-- Boda: alta/edición/revocación de familia, RSVP limitado a la lista vigente y no exposición de datos de contacto.
+- Boda: alta/edición/revocación de familia, RSVP con conteo dentro de la lista vigente (incluido el rechazo de un conteo mayor), y no exposición de datos de contacto.
 - Web móvil: formularios, lector/descarga QR, cámara, galería, estados de error y navegación con teclado.
 
 La aceptación final con R2 real, teléfonos y respaldo/restauración de datos queda pendiente antes de producción. No ejecutar pruebas con claves, usuarios o fotos reales de producción.

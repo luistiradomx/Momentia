@@ -20,7 +20,7 @@ La API conserva la autorización, el límite de cargas y los cambios de estado. 
 - Quien abre el QR puede ver el álbum y subir fotos sin cuenta, nombre ni correo.
 - El límite de 30 se aplica por sesión anónima de navegador y evento. PostgreSQL reserva lugares antes de firmar las cargas, por lo que varias cargas simultáneas de esa sesión no superan el límite.
 - El organizador también puede subir fotos; sus fotos no consumen la cuota de participantes.
-- Las invitaciones de boda son otra función: mantienen nombres y contacto agrupados por familia, un enlace/QR por familia y RSVP. No crean acceso fotográfico individual.
+- Las invitaciones de boda son otra función: mantienen nombres y contacto agrupados por familia, un enlace/QR por familia y RSVP. La familia confirma cuántas de sus personas invitadas asistirán, entre 1 y el total activo; al declinar se guarda 0. No crean acceso fotográfico individual.
 - Las fotos y el bucket permanecen privados. Un QR válido es una credencial de acceso: quien lo tenga puede ver y aportar al álbum.
 
 ## Modelo de datos
@@ -32,7 +32,7 @@ La API conserva la autorización, el límite de cargas y los cambios de estado. 
 | `Guest` | En esta versión cubre dos casos internos: nombres de la lista familiar de boda y el registro anónimo de cuota creado al entrar con un QR de evento. Los registros anónimos solo usan el nombre genérico `Invitado`, no guardan email ni identificadores personales. `anonymousAccess` distingue ese registro de las personas listadas para RSVP. |
 | `VisitorSession` | Sesión opaca anónima asociada a un registro de cuota y evento; su hash se guarda en PostgreSQL y el navegador recibe una cookie `HttpOnly`. |
 | `Photo` | Pertenece a un evento y tiene exactamente un origen: `guestId` para una sesión anónima o `uploaderUserId` para el organizador. Mantiene estado, clave R2, formato, tamaño y fechas de reserva/publicación/moderación. |
-| `InvitationGroup` | Familia/grupo, contacto del organizador, token hasheado, estado de RSVP y fecha de respuesta. Su invitación no da acceso al álbum. |
+| `InvitationGroup` | Familia/grupo, contacto del organizador, token hasheado, estado de RSVP, cantidad de asistentes elegida por la familia y fecha de respuesta. La cantidad no puede superar los miembros activos de `Guest`. Su invitación no da acceso al álbum. |
 | `WeddingInvitationSettings` | Diseño y contenido editorial por evento para la invitación de boda. |
 
 `Photo` usa `RESERVED`, `READY`, `FAILED` y `DELETED`. `Event.coverPhotoId` solo puede apuntar a una foto lista, visible y del mismo evento; la API valida esa pertenencia.

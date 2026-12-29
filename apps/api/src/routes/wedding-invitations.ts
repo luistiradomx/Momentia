@@ -73,6 +73,7 @@ const editableGroupSchema = z.object({
 
 const rsvpSchema = z.object({
   status: z.enum([WeddingRsvpStatus.ATTENDING, WeddingRsvpStatus.DECLINED]),
+  attendingCount: z.number().int().min(0).max(40),
   note: z.string().trim().max(500).nullish().transform((value) => value || null),
 });
 
@@ -213,6 +214,7 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
       select: {
         id: true,
         rsvpStatus: true,
+        attendingCount: true,
         guests: { select: { id: true, revokedAt: true } },
       },
     });
@@ -272,7 +274,7 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
           where: { id: groupId },
           data: {
             attendingCount: group.rsvpStatus === WeddingRsvpStatus.ATTENDING
-              ? activeGuestCount
+              ? Math.min(group.attendingCount ?? activeGuestCount, activeGuestCount)
               : group.rsvpStatus === WeddingRsvpStatus.DECLINED ? 0 : null,
           },
         });
@@ -361,7 +363,13 @@ export function createWeddingInvitationRouter(prisma: PrismaClient, appOrigin: s
     if (!group || group.revokedAt || group.event.deletedAt || !group.event.weddingSettings) return response.status(404).json({ error: "WEDDING_INVITATION_NOT_FOUND" });
     const todayUtc = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
     if (group.event.weddingSettings.rsvpDeadline && group.event.weddingSettings.rsvpDeadline < todayUtc) return response.status(410).json({ error: "RSVP_CLOSED" });
-    const attendingCount = parsed.data.status === WeddingRsvpStatus.ATTENDING ? group.guests.length : 0;
+    if (parsed.data.status === WeddingRsvpStatus.ATTENDING && (parsed.data.attendingCount < 1 || parsed.data.attendingCount > group.guests.length)) {
+      return response.status(400).json({ error: "ATTENDING_COUNT_EXCEEDS_INVITED", invitedCount: group.guests.length });
+    }
+    if (parsed.data.status === WeddingRsvpStatus.DECLINED && parsed.data.attendingCount !== 0) {
+      return response.status(400).json({ error: "INVALID_INPUT" });
+    }
+    const attendingCount = parsed.data.status === WeddingRsvpStatus.ATTENDING ? parsed.data.attendingCount : 0;
     await prisma.invitationGroup.update({
       where: { id: group.id },
       data: {
