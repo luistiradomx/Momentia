@@ -16,7 +16,7 @@ La API conserva la autorización, el límite de cargas y los cambios de estado. 
 ## Reglas de producto
 
 - El organizador administra varios eventos con nombre, fecha, fotos, portada y exportación.
-- Cada evento puede tener un QR activo. El organizador lo crea, lo renueva o lo revoca. Renovarlo invalida el enlace y las sesiones anónimas anteriores.
+- Cada evento puede tener un QR activo. El organizador lo crea, lo renueva o lo revoca. Se puede compartir antes de la fecha del evento, pero el álbum permanece bloqueado hasta las 00:00 de esa fecha en `America/Mexico_City`. Renovarlo invalida el enlace y las sesiones anónimas anteriores.
 - Quien abre el QR puede ver el álbum y subir fotos sin cuenta, nombre ni correo.
 - El límite de 30 se aplica por sesión anónima de navegador y evento. PostgreSQL reserva lugares antes de firmar las cargas, por lo que varias cargas simultáneas de esa sesión no superan el límite.
 - El organizador también puede subir fotos; sus fotos no consumen la cuota de participantes.
@@ -40,7 +40,7 @@ La API conserva la autorización, el límite de cargas y los cambios de estado. 
 ## Acceso con QR y cuota
 
 1. El organizador solicita crear o renovar el QR. La API genera un token aleatorio, guarda solo su hash y responde con `/event/:token`. Si ya había un QR, invalida sus sesiones anteriores.
-2. Al abrir el enlace, `POST /api/event-access/:token` valida el hash. La API reutiliza una sesión anónima válida de ese navegador o crea un registro genérico de cuota y una cookie por evento.
+2. Al abrir el enlace antes de la fecha del evento, la API responde con estado bloqueado y el día en que abrirá; no crea una sesión. Desde las 00:00 de ese día en `America/Mexico_City`, la API reutiliza una sesión anónima válida de ese navegador o crea un registro genérico de cuota y una cookie por evento.
 3. Las rutas de galería y carga exigen esa cookie y verifican que el evento siga activo y el QR no haya sido revocado.
 4. Para una carga, la API valida JPEG, PNG o WebP, tamaño y número de archivos, luego incrementa `reservedPhotoCount` con un `UPDATE ... WHERE ... RETURNING` en una transacción. Reserva + aceptadas nunca pasan de 30 para esa sesión.
 5. Tras la carga a R2, la API valida tamaño, MIME y firma binaria, cambia `RESERVED` a `READY` y mueve el contador de reservado a aceptado de forma idempotente. Cancelaciones y vencimientos liberan lugares.
@@ -62,6 +62,7 @@ El navegador nunca recibe claves de objeto R2. Las URLs firmadas de lectura y es
 ## Seguridad y privacidad
 
 - El QR del evento da lectura y carga. Debe compartirse solo con el grupo previsto y renovarse si se filtra.
+- La fecha de apertura es la fecha calendario ya guardada en el evento, no una segunda configuración. La invitación de boda permanece disponible antes de esa fecha para que las familias puedan consultar detalles y confirmar asistencia.
 - No se crea cuenta, nombre, correo ni contraseña para participantes del álbum. El límite usa una cookie aleatoria, no datos de contacto.
 - El QR de boda es separado, revocable y solo sirve para consultar la invitación y guardar el RSVP.
 - Los tokens se guardan como hashes; cookies `HttpOnly`, `SameSite=Lax` y `Secure` en producción.

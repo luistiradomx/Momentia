@@ -5,6 +5,7 @@ import { listGalleryPhotos, parseGalleryQuery } from "../lib/gallery.js";
 import { createRateLimiter } from "../lib/rate-limit.js";
 import type { PhotoUploadConfig } from "../lib/photo-upload-config.js";
 import { requireOrganizer } from "../middleware/require-organizer.js";
+import { eventOpeningDate, isEventAccessOpen } from "../lib/event-access.js";
 
 export function createGalleryLinkRouter(prisma: PrismaClient, appOrigin: string, rateLimitNamespace = "momentia"): Router {
   const router = Router();
@@ -81,9 +82,12 @@ export function createPublicGalleryRouter(prisma: PrismaClient, config: PhotoUpl
         galleryTokenHash: hashSessionToken(token),
         deletedAt: null,
       },
-      select: { id: true },
+      select: { id: true, eventDate: true },
     });
     if (!event) return response.status(404).json({ error: "GALLERY_NOT_FOUND" });
+    if (!isEventAccessOpen(event.eventDate)) {
+      return response.status(423).json({ error: "EVENT_NOT_OPEN", opensOn: eventOpeningDate(event.eventDate) });
+    }
 
     const page = parseGalleryQuery(request.query);
     if (!page) return response.status(400).json({ error: "INVALID_GALLERY_QUERY" });

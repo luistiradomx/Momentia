@@ -9,6 +9,7 @@ import {
   VISITOR_SESSION_TTL_MS,
 } from "../lib/session.js";
 import { MAX_PHOTOS_PER_GUEST } from "../lib/photo-upload-config.js";
+import { eventOpeningDate, isEventAccessOpen } from "../lib/event-access.js";
 
 export function createEventAccessRouter(prisma: PrismaClient, secureCookies: boolean, rateLimitNamespace = "momentia"): Router {
   const router = Router();
@@ -23,6 +24,12 @@ export function createEventAccessRouter(prisma: PrismaClient, secureCookies: boo
       select: { id: true, name: true, eventDate: true },
     });
     if (!event) return response.status(404).json({ error: "EVENT_ACCESS_NOT_FOUND" });
+    if (!isEventAccessOpen(event.eventDate)) {
+      return response.status(200).json({
+        event: { id: event.id, name: event.name, eventDate: event.eventDate },
+        access: { status: "locked", opensOn: eventOpeningDate(event.eventDate) },
+      });
+    }
 
     const browserToken = readVisitorSessionToken(request, event.id);
     const existingSession = browserToken ? await prisma.visitorSession.findUnique({
@@ -40,6 +47,7 @@ export function createEventAccessRouter(prisma: PrismaClient, secureCookies: boo
       const guest = existingSession.guest;
       return response.status(200).json({
         event,
+        access: { status: "open" },
         photoLimit: MAX_PHOTOS_PER_GUEST,
         photosRemaining: Math.max(0, MAX_PHOTOS_PER_GUEST - guest.reservedPhotoCount - guest.acceptedPhotoCount),
       });
@@ -58,7 +66,7 @@ export function createEventAccessRouter(prisma: PrismaClient, secureCookies: boo
     });
     setVisitorSessionCookie(response, event.id, sessionToken, secureCookies);
 
-    return response.status(200).json({ event, photoLimit: MAX_PHOTOS_PER_GUEST, photosRemaining: MAX_PHOTOS_PER_GUEST });
+    return response.status(200).json({ event, access: { status: "open" }, photoLimit: MAX_PHOTOS_PER_GUEST, photosRemaining: MAX_PHOTOS_PER_GUEST });
   });
 
   return router;

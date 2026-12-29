@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import type { PrismaClient } from "@prisma/client";
 import { hashSessionToken, readVisitorSessionToken } from "../lib/session.js";
+import { eventOpeningDate, isEventAccessOpen } from "../lib/event-access.js";
 
 export function requireVisitorSession(prisma: PrismaClient): RequestHandler {
   return async (request, response, next) => {
@@ -36,6 +37,10 @@ export function requireVisitorSession(prisma: PrismaClient): RequestHandler {
       guest.event.id !== eventId || !guest.event.galleryTokenHash || guest.event.deletedAt
     ) {
       response.status(401).json({ error: "EVENT_ACCESS_REQUIRED" });
+      return;
+    }
+    if (!isEventAccessOpen(guest.event.eventDate)) {
+      response.status(423).json({ error: "EVENT_NOT_OPEN", opensOn: eventOpeningDate(guest.event.eventDate) });
       return;
     }
 

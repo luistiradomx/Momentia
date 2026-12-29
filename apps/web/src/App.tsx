@@ -12,7 +12,12 @@ type MomentEvent = {
   galleryLinkActive: boolean;
 };
 type EventInput = { name: string; eventDate: string };
-type SharedEvent = { id: string; name: string; eventDate: string };
+type SharedEvent = {
+  id: string;
+  name: string;
+  eventDate: string;
+  access: { status: "open" | "locked"; opensOn?: string };
+};
 
 async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -37,6 +42,7 @@ function errorMessage(code: string): string {
     ORIGIN_NOT_ALLOWED: "La solicitud no coincide con el origen permitido.",
     EVENT_ACCESS_NOT_FOUND: "Este QR venció o fue revocado. Pide al organizador el QR vigente.",
     EVENT_ACCESS_REQUIRED: "Vuelve a abrir el QR del evento para continuar.",
+    EVENT_NOT_OPEN: "El álbum de este evento todavía está bloqueado.",
     PHOTO_QUOTA_EXCEEDED: "Ya alcanzaste el máximo de 30 fotos desde este navegador para este evento.",
     PHOTO_TOO_LARGE: "Una de las fotos supera el tamaño máximo permitido.",
     PHOTO_STORAGE_NOT_CONFIGURED: "Las cargas de fotos todavía no están habilitadas en este entorno.",
@@ -93,8 +99,8 @@ export default function App() {
         }
         const eventShareMatch = window.location.pathname.match(/^\/(?:event|gallery)\/([A-Za-z0-9_-]{43})$/);
         if (eventShareMatch) {
-          const access = await apiRequest<{ event: SharedEvent }>(`/api/event-access/${encodeURIComponent(eventShareMatch[1]!)}`, { method: "POST" });
-          if (active) setSharedEvent(access.event);
+          const access = await apiRequest<{ event: Omit<SharedEvent, "access">; access: SharedEvent["access"] }>(`/api/event-access/${encodeURIComponent(eventShareMatch[1]!)}`, { method: "POST" });
+          if (active) setSharedEvent({ ...access.event, access: access.access });
           return;
         }
         const weddingInvitationMatch = window.location.pathname.match(/^\/wedding\/([A-Za-z0-9_-]{43})$/);
@@ -317,6 +323,22 @@ export default function App() {
 
   const eventSharePath = /^\/(?:event|gallery)\/[A-Za-z0-9_-]{43}$/.test(window.location.pathname);
   if (sharedEvent) {
+    if (sharedEvent.access.status === "locked") {
+      return (
+        <main className="flex min-h-screen items-center justify-center bg-[#faf9f7] px-4 py-10">
+          <section className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-sm sm:p-9">
+            <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-rose-50 text-2xl text-rose-800" aria-hidden="true">⌑</span>
+            <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-rose-700 uppercase">Momentia · Álbum privado</p>
+            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900">El álbum todavía está cerrado</h1>
+            <p className="mt-2 text-sm leading-6 text-stone-600">El acceso se habilita el día del evento. Guarda este QR y vuelve a abrirlo en esa fecha.</p>
+            <div className="mt-5 rounded-2xl bg-stone-50 px-4 py-3">
+              <p className="text-xs font-medium text-stone-500">{sharedEvent.name}</p>
+              <p className="mt-1 font-semibold text-stone-900">{formatDate(sharedEvent.access.opensOn ?? sharedEvent.eventDate)}</p>
+            </div>
+          </section>
+        </main>
+      );
+    }
     return (
       <main className="min-h-screen bg-[#faf9f7] px-4 py-6 sm:px-8 sm:py-10">
         <div className="mx-auto max-w-5xl">
@@ -460,7 +482,7 @@ export default function App() {
                             <p className="mt-2 text-sm text-stone-600">{formatDate(item.eventDate)}</p>
                           </div>
                           <span className="inline-flex w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-700">
-                            {item.galleryLinkActive ? "QR activo" : "QR pendiente"}
+                            {item.galleryLinkActive ? "QR listo" : "QR pendiente"}
                           </span>
                         </div>
                         <div className="mt-6 border-t border-stone-100 pt-5">
@@ -687,7 +709,7 @@ function GalleryLinkManager({
   return (
     <section aria-label="Enlace de galería">
       <h3 className="font-semibold text-stone-900">QR del evento</h3>
-      <p className="mt-1 text-sm leading-5 text-stone-600">Cualquier persona con el QR puede ver el álbum y subir hasta 30 fotos desde su navegador. No necesita crear una cuenta. Al renovar el QR, el anterior deja de funcionar.</p>
+      <p className="mt-1 text-sm leading-5 text-stone-600">Puedes compartir el QR antes; el álbum se abrirá el día del evento. Desde entonces, quien tenga el QR puede ver el álbum y subir hasta 30 fotos desde su navegador, sin crear una cuenta. Renovarlo invalida el QR anterior.</p>
       {active && !url && <p className="mt-2 text-sm text-amber-800">El QR está activo, pero por seguridad el enlace completo solo se muestra al crearlo. Puedes renovarlo para generar uno nuevo.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60" type="button" onClick={() => void create()} disabled={busy}>
@@ -757,6 +779,7 @@ function EventForm({
       <label className="block text-sm font-medium text-stone-700">
         Fecha
         <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} required />
+        <span className="mt-1 block text-xs font-normal text-stone-500">El álbum se abre el día del evento a las 00:00, hora de Ciudad de México.</span>
       </label>
       {error && <p className="text-sm text-rose-800" role="alert">{error}</p>}
       <div className="flex gap-2">
