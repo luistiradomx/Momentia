@@ -41,6 +41,11 @@ export function createApp(
   app.use(express.json({ limit: "1mb" }));
   app.use((request, response, next) => {
     const origin = request.get("origin");
+    const fetchSite = request.get("sec-fetch-site")?.toLowerCase();
+    if (fetchSite === "cross-site") {
+      response.status(403).json({ error: "ORIGIN_NOT_ALLOWED" });
+      return;
+    }
     if (origin && !allowedOrigins.has(origin)) {
       response.status(403).json({ error: "ORIGIN_NOT_ALLOWED" });
       return;

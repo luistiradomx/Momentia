@@ -21,7 +21,7 @@ La API aplica límites por IP con contadores compartidos en PostgreSQL:
 
 Los contadores guardan un hash del bucket y la IP normalizada; no almacenan la IP directamente. Si hay un proxy inverso, configurar `API_TRUST_PROXY_HOPS` con el número exacto de saltos controlados. No establecer `trust proxy` como `true`. Los contadores vencidos se limpian cada hora y las réplicas comparten el estado mediante PostgreSQL.
 
-Las respuestas API llevan `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`. En producción se agrega HSTS. Los errores al cliente usan códigos estables; los logs actuales registran mensajes operativos y tipo de error, nunca tokens ni credenciales.
+Las respuestas API llevan `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y `Referrer-Policy: no-referrer`. La API compara `Origin` con una lista exacta y rechaza solicitudes marcadas como `Sec-Fetch-Site: cross-site`; las cookies de sesión usan `SameSite=Lax`. En producción se agrega HSTS. Los errores al cliente usan códigos estables; los logs actuales registran mensajes operativos y tipo de error, nunca tokens ni credenciales. La política CSP del documento debe configurarse también en el hosting del frontend.
 
 ## Sesiones y enlaces
 
