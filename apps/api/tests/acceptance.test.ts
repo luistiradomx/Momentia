@@ -31,6 +31,10 @@ class MemoryPhotoStorage implements PhotoStorage {
     return `https://storage.test/read/${encodeURIComponent(objectKey)}?signed=1`;
   }
 
+  async createDownloadUrl(objectKey: string, filename: string): Promise<string> {
+    return `https://storage.test/download/${encodeURIComponent(objectKey)}?filename=${encodeURIComponent(filename)}`;
+  }
+
   async getObjectStream(objectKey: string): Promise<AsyncIterable<Uint8Array>> {
     const object = this.objects.get(objectKey);
     if (!object) throw new Error("NoSuchKey");

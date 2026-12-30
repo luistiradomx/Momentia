@@ -80,6 +80,7 @@ export async function listGalleryPhotos(
     uploadedAt: (photo.uploadedAt ?? photo.createdAt).toISOString(),
     hidden: photo.hiddenAt !== null,
     url: await storage.createReadUrl(photo.objectKey, readUrlTtlSeconds),
+    downloadUrl: await storage.createDownloadUrl(photo.objectKey, photo.originalName, readUrlTtlSeconds),
   })));
 
   const last = visible.at(-1);

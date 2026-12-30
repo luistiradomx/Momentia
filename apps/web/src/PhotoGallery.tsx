@@ -9,6 +9,7 @@ type PhotoItem = {
   uploadedAt: string;
   hidden: boolean;
   url: string;
+  downloadUrl: string;
 };
 
 type PhotoManager = {
@@ -54,10 +55,13 @@ export function PhotoGallery({
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const touchStartX = useRef<number | null>(null);
+  const hasLoadedMore = useRef(false);
+  const includeHidden = Boolean(manager);
   const selectedIndex = photos.findIndex((photo) => photo.id === selectedPhotoId);
   const selectedPhoto = selectedIndex >= 0 ? photos[selectedIndex] : null;
 
   async function loadPage(cursor: string | null, append: boolean) {
+    const previousHasLoadedMore = hasLoadedMore.current;
     if (append) setLoadingMore(true);
     else setLoading(true);
     setError(null);
@@ -71,7 +75,9 @@ export function PhotoGallery({
       const page = result as { photos: PhotoItem[]; nextCursor: string | null };
       setPhotos((current) => append ? [...current, ...page.photos] : page.photos);
       setNextCursor(page.nextCursor);
+      hasLoadedMore.current = append;
     } catch (caught) {
+      hasLoadedMore.current = previousHasLoadedMore;
       setError(galleryError(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     } finally {
       setLoading(false);
@@ -96,11 +102,48 @@ export function PhotoGallery({
   }
 
   useEffect(() => {
+    hasLoadedMore.current = false;
     setPhotos([]);
     setNextCursor(null);
     setSelectedPhotoId(null);
     void loadPage(null, false);
   }, [endpoint]);
+
+  useEffect(() => {
+    let active = true;
+    let refreshing = false;
+    const refreshFeed = async () => {
+      if (document.visibilityState !== "visible" || refreshing) return;
+      refreshing = true;
+      try {
+        const query = new URLSearchParams({ limit: "24" });
+        if (includeHidden) query.set("includeHidden", "true");
+        const response = await fetch(`${endpoint}?${query.toString()}`);
+        if (!response.ok) return;
+        const page = await response.json() as { photos: PhotoItem[]; nextCursor: string | null };
+        if (!active) return;
+        if (hasLoadedMore.current) {
+          setPhotos((current) => {
+            const latest = new Map(page.photos.map((photo) => [photo.id, photo]));
+            for (const photo of current) if (!latest.has(photo.id)) latest.set(photo.id, photo);
+            return [...latest.values()];
+          });
+        } else {
+          setPhotos(page.photos);
+          setNextCursor(page.nextCursor);
+        }
+      } catch {
+        // Keep the current feed visible if a background refresh briefly fails.
+      } finally {
+        refreshing = false;
+      }
+    };
+    const timer = window.setInterval(() => void refreshFeed(), 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [endpoint, includeHidden]);
 
   useEffect(() => {
     if (!selectedPhoto) return;
@@ -125,6 +168,7 @@ export function PhotoGallery({
           <p className="eyebrow">Momentia · Álbum</p>
           <h2 id="photo-gallery-title">{title}</h2>
           {!loading && !error && <p className="photo-count">{photos.length}{nextCursor ? "+" : ""} {photos.length === 1 && !nextCursor ? "foto" : "fotos"}</p>}
+          {!loading && !error && <p className="photo-feed-hint">Se actualiza automáticamente cada 15 s</p>}
         </div>
         <button className="button-secondary refresh-gallery"
           type="button"
@@ -164,6 +208,13 @@ export function PhotoGallery({
                 />
                 <span className="absolute inset-0 bg-black/0 transition group-hover:bg-black/10" aria-hidden="true" />
               </button>
+              <a
+                className="photo-download-link absolute top-2 right-2 z-10 flex size-9 items-center justify-center rounded-full bg-white/95 text-stone-800 shadow-md transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                href={photo.downloadUrl}
+                download={photo.originalName}
+                aria-label={`Descargar foto ${photo.originalName}`}
+                title="Descargar foto"
+              ><Icon name="download" size={16} /></a>
               {manager && (photo.hidden || manager.coverPhotoId === photo.id) && (
                 <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-black/65 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">
                   {manager.coverPhotoId === photo.id ? "Portada" : "Oculta"}
@@ -232,6 +283,11 @@ export function PhotoGallery({
                 <p className="truncate text-sm font-semibold">{selectedPhoto.originalName}</p>
                 {manager && <p className="mt-1 text-xs text-white/60">{selectedPhoto.hidden ? "Oculta para invitados" : "Visible para invitados"}{manager.coverPhotoId === selectedPhoto.id ? " · Portada" : ""}</p>}
               </div>
+              <a
+                className="flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-stone-900 transition hover:bg-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                href={selectedPhoto.downloadUrl}
+                download={selectedPhoto.originalName}
+              ><Icon name="download" size={15} />Descargar foto</a>
               {manager && (
                 <div className="flex flex-wrap gap-2">
                   {manager.coverPhotoId !== selectedPhoto.id && (

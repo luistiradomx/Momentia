@@ -41,3 +41,5 @@
 - Web móvil: formularios, lector/descarga QR, cámara, galería, estados de error y navegación con teclado.
 
 La aceptación final con R2 real, teléfonos y respaldo/restauración de datos queda pendiente antes de producción. No ejecutar pruebas con claves, usuarios o fotos reales de producción.
+
+El feed debe incorporar una foto nueva en un máximo de 15 segundos mientras la página permanece visible. Desde la cuadrícula y el visor debe poder descargarse una sola foto con su nombre original; fotos ocultas solo deben permitir esa descarga desde la sesión del organizador.

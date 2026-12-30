@@ -222,6 +222,7 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .photo-gallery-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .photo-gallery-header h2 { margin: 4px 0 0; color: #304158; font-size: 17px; font-weight: 730; letter-spacing: -.025em; }
 .photo-count { margin: 4px 0 0; color: #8490a1; font-size: 11px; }
+.photo-feed-hint { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
 .refresh-gallery { min-height: 34px; padding: 7px 10px; font-size: 10px; }
 .gallery-empty { display: grid; justify-items: center; margin-top: 14px; border: 1px dashed #d7dee8; border-radius: 12px; background: #fafbfc; padding: 32px 18px; text-align: center; }
 .gallery-empty-icon { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid #e1e6ed; border-radius: 11px; background: white; color: #72849d; }

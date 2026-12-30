@@ -44,7 +44,8 @@ La API conserva la autorización, el límite de cargas y los cambios de estado. 
 3. Las rutas de galería y carga exigen esa cookie y verifican que el evento siga activo y el QR no haya sido revocado.
 4. Para una carga, la API valida JPEG, PNG o WebP, tamaño y número de archivos, luego incrementa `reservedPhotoCount` con un `UPDATE ... WHERE ... RETURNING` en una transacción. Reserva + aceptadas nunca pasan de 30 para esa sesión.
 5. Tras la carga directa o por la ruta de reintento a R2, la API valida tamaño, MIME y firma binaria, cambia `RESERVED` a `READY` y mueve el contador de reservado a aceptado de forma idempotente. Cancelaciones y vencimientos liberan lugares.
-6. Si una foto participante se elimina, se elimina el objeto de R2 y se libera una unidad de esa sesión. Las fotos del organizador no afectan la cuota.
+6. La galería consulta fotos nuevas cada 15 segundos mientras la pestaña está visible. Cada foto ofrece un enlace firmado de descarga individual con nombre de archivo; el endpoint de galería conserva las reglas de sesión, privacidad y fecha de apertura.
+7. Si una foto participante se elimina, se elimina el objeto de R2 y se libera una unidad de esa sesión. Las fotos del organizador no afectan la cuota.
 
 Esta cuota no intenta identificar personas. Un invitado que use otro navegador o borre sus cookies puede iniciar otra sesión; endurecerlo más requeriría identificar o rastrear dispositivos, algo que el producto evita deliberadamente. El límite de backend sí es estricto dentro de cada sesión, incluso con cargas concurrentes.
 

@@ -17,6 +17,7 @@ export interface PhotoStorage {
   createUploadUrl(objectKey: string, contentType: string, sizeBytes: number, expiresInSeconds: number): Promise<string>;
   putObject(objectKey: string, contentType: string, body: Uint8Array): Promise<void>;
   createReadUrl(objectKey: string, expiresInSeconds: number): Promise<string>;
+  createDownloadUrl(objectKey: string, filename: string, expiresInSeconds: number): Promise<string>;
   getObjectStream(objectKey: string): Promise<AsyncIterable<Uint8Array>>;
   inspectObject(objectKey: string): Promise<PhotoInspection>;
   deleteObject(objectKey: string): Promise<void>;
@@ -33,6 +34,15 @@ function detectImageType(bytes: Uint8Array): string | null {
     String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP"
   ) return "image/webp";
   return null;
+}
+
+function attachmentDisposition(filename: string): string {
+  const clean = filename.normalize("NFKC").replace(/[\u0000-\u001f\u007f/\\"]/g, "_").trim() || "foto";
+  const ascii = clean.replace(/[^\x20-\x7e]/g, "_");
+  const encoded = encodeURIComponent(clean).replace(/[!'()*]/g, (character) =>
+    `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 export class R2PhotoStorage implements PhotoStorage {
@@ -80,6 +90,18 @@ export class R2PhotoStorage implements PhotoStorage {
     return getSignedUrl(
       this.client,
       new GetObjectCommand({ Bucket: this.bucket, Key: objectKey }),
+      { expiresIn: expiresInSeconds },
+    );
+  }
+
+  createDownloadUrl(objectKey: string, filename: string, expiresInSeconds: number): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: objectKey,
+        ResponseContentDisposition: attachmentDisposition(filename),
+      }),
       { expiresIn: expiresInSeconds },
     );
   }

@@ -13,7 +13,7 @@
 - `App.tsx`: pantalla de acceso, shell responsive del organizador, tarjetas adaptables, estado vacío/error y espacio de administración separado del listado.
 - `PhotoUploader`: acciones de cámara y selector de archivos en un área compacta, con cuota, progreso, error y confirmación visibles.
 - `GalleryLinkManager`: estado legible del QR, QR vigente, copia, prueba y WhatsApp.
-- `PhotoGallery.tsx`: cuadrícula adaptable, estado vacío/carga/error, moderación y visor de foto.
+- `PhotoGallery.tsx`: cuadrícula adaptable, estado vacío/carga/error, actualización automática del feed cada 15 segundos, descarga individual y visor de foto con moderación.
 - `WeddingInvitations.tsx`: el administrador familiar hereda la paleta y organiza familias en tarjetas que pueden cambiar de columna sin comprimir sus acciones. El diseño e imagen de la invitación pública no se alteraron.
 - `event-photos.ts`: `GET /api/events/:eventId/cover` entrega una redirección temporal a la portada firmada. Comprueba pertenencia, estado de foto y fecha de apertura. El organizador tampoco recibe la portada antes de la fecha del evento.
 - `app.ts`: las rutas públicas de fotos por QR se montan antes del router protegido de organización. Así la comprobación de sesión del organizador no intercepta solicitudes de invitados.
