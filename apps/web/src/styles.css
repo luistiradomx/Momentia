@@ -2,26 +2,26 @@
 
 :root {
   font-family: "Manrope", Inter, ui-sans-serif, system-ui, sans-serif;
-  color: #1f2d40;
-  background: #eef2f6;
+  color: #302832;
+  background: #fbf7f1;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --page: #eef2f6;
-  --surface: #fff;
-  --ink: #1f2d40;
-  --muted: #52647b;
-  --primary: #24466f;
-  --primary-hover: #173657;
-  --accent: #55779f;
-  --line: #d5dde7;
-  --selected: #e3eaf4;
-  --soft: #f2f5f9;
-  --positive: #246848;
-  --negative: #9b344a;
+  --page: #fbf7f1;
+  --surface: #fffdf9;
+  --ink: #302832;
+  --muted: #6d606a;
+  --primary: #c74257;
+  --primary-hover: #a83349;
+  --accent: #e9a640;
+  --line: #e8ddd6;
+  --selected: #f7e4e5;
+  --soft: #fff8f2;
+  --positive: #347d6e;
+  --negative: #a83349;
   --radius-card: 18px;
-  --shadow-soft: 0 2px 8px rgb(31 45 64 / 5%);
+  --shadow-soft: 0 2px 8px rgb(48 40 50 / 6%);
 }
 
 * { box-sizing: border-box; }
@@ -31,17 +31,17 @@ button, input, textarea, select { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { color: inherit; }
 a { color: inherit; }
-::selection { color: var(--ink); background: #dce4f0; }
-:focus-visible { outline: 3px solid #3e6f9f; outline-offset: 3px; }
+::selection { color: var(--ink); background: #f5d9d8; }
+:focus-visible { outline: 3px solid #c74257; outline-offset: 3px; }
 
 .brand-wordmark { display: inline-flex; align-items: baseline; width: fit-content; color: var(--ink); font-size: 20px; font-weight: 800; letter-spacing: -.055em; text-decoration: none; }
-.brand-wordmark span { color: #8799b2; }
-.eyebrow { margin: 0; color: #596d87; font-size: 11px; font-weight: 750; letter-spacing: .13em; line-height: 1.4; text-transform: uppercase; }
+.brand-wordmark span { color: #e9a640; }
+.eyebrow { margin: 0; color: #a24452; font-size: 11px; font-weight: 750; letter-spacing: .13em; line-height: 1.4; text-transform: uppercase; }
 .button-primary, .button-secondary, .button-quiet { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 9px; border-radius: 9px; padding: 10px 15px; font-size: 13px; font-weight: 700; line-height: 1.25; text-decoration: none; cursor: pointer; transition: background-color .16s ease, border-color .16s ease, color .16s ease; }
 .button-primary { border: 1px solid var(--primary); background: var(--primary); color: white; }
 .button-primary:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
-.button-secondary { border: 1px solid #bcc8d7; background: white; color: #294567; }
-.button-secondary:hover { border-color: #879bb5; background: #edf2f8; }
+.button-secondary { border: 1px solid #d9c8c1; background: var(--surface); color: #713442; }
+.button-secondary:hover { border-color: #bd7782; background: #fff1ed; }
 .button-quiet { min-height: 38px; border: 0; background: transparent; color: var(--muted); }
 .button-quiet:hover { background: var(--soft); color: var(--ink); }
 button:disabled { cursor: not-allowed; opacity: .58; }
@@ -416,3 +416,129 @@ button:disabled { cursor: not-allowed; opacity: .58; }
   .qr-share-image svg { width: 80px; }
   .qr-share-actions .whatsapp-link { flex-basis: 100%; }
 }
+
+/* Momentia celebration palette */
+.loading-dashboard, .dashboard-app, .dashboard-main, .loading-content, .guest-page, .auth-layout, .auth-panel {
+  background: var(--page);
+  color: var(--ink);
+}
+.sidebar, .loading-sidebar, .mobile-topbar, .event-card, .event-workspace, .surface-card,
+.events-error-state, .empty-state, .auth-card, .guest-locked { background: var(--surface); }
+.sidebar-link.active, .button-primary, .card-action.selected, .workspace-tabs button.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.sidebar-link.active:hover, .button-primary:hover, .card-action.selected:hover, .workspace-tabs button.active:hover {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+  color: #fff;
+}
+.brand-wordmark { color: var(--ink); }
+.brand-wordmark span { color: var(--accent); }
+.sidebar-label, .profile-copy small, .sidebar-logout, .page-subtitle, .events-section-heading p,
+.event-date-line, .card-qr-state, .workspace-title > p:last-child, .auth-subtitle, .guest-locked-copy {
+  color: var(--muted);
+}
+.page-heading h1, .events-section-heading h2, .event-card-body h3, .workspace-title h2,
+.album-admin-heading h4, .photo-gallery-header h2, .guest-locked h1, .auth-card h1 {
+  color: var(--ink);
+}
+.profile-avatar, .empty-state-icon, .guest-lock-icon {
+  border-color: #ecd7cc;
+  background: #fff0e5;
+  color: #a83d50;
+}
+.event-card, .event-workspace, .event-grid.single-event .event-cover,
+.workspace-heading, .workspace-tabs button, .card-action, .empty-state, .photo-uploader,
+.qr-share-card, .gallery-empty, .auth-story, .auth-story-icon {
+  border-color: var(--line);
+}
+.event-card { box-shadow: 0 2px 7px rgb(81 49 52 / 6%); }
+.event-card:hover { border-color: #ddb9b2; box-shadow: 0 8px 22px rgb(81 49 52 / 12%); }
+.event-cover, .event-cover-art { background: #f2d9cf; }
+.cover-orbit { border-color: #d9a99e; }
+.cover-orbit-two { border-color: #e2bdb0; }
+.cover-photo-mark { border-color: #e6c8bd; background: #fff8f1; color: #bd4556; }
+.cover-caption { color: #75434a; }
+.event-status { border-color: #e5d8d1; color: #4a3440; }
+.event-status.is-open { color: #24664f; }
+.event-status.is-locked .status-dot { background: var(--accent); }
+.event-menu summary { color: #6d4a55; }
+.event-menu-popover { border-color: var(--line); box-shadow: 0 9px 30px rgb(48 40 50 / 14%); }
+.archive-action { color: var(--negative); }
+.archive-action:hover { background: #fff0f2; }
+.event-card-actions { border-top-color: var(--line); }
+.card-action { border-color: #e1d2cb; color: #75414b; }
+.card-action:hover { border-color: #cb8790; background: #fff0ee; color: #8d3044; }
+.event-workspace { border-color: #dfc9c1; box-shadow: 0 5px 18px rgb(81 49 52 / 8%); }
+.workspace-heading { background: #fff8f2; }
+.workspace-tabs button { border-color: #ddc9c2; color: #74414c; }
+.workspace-tabs button:hover { border-color: #ca9295; background: #fff0ee; }
+.workspace-close { border-color: #d9c8c1; color: #713442; }
+.panel-divider { background: #eee1da; }
+.locked-album-note { border-color: #edd8c8; background: #fff8ec; color: #6c5150; }
+.locked-album-note > span { background: #ffedcf; color: #8a5d1f; }
+.locked-album-note strong { color: #513440; }
+.empty-state { border-color: #e4cfc7; background: #fffdfa; }
+.event-form label, .auth-form label { color: #57454b; }
+.event-form input, .auth-form input, .wedding-manager input, .wedding-manager textarea, .wedding-manager select {
+  border-color: #d9c8c1;
+  background: #fffdf9;
+  color: #302832;
+}
+.event-form input:focus, .auth-form input:focus, .wedding-manager input:focus,
+.wedding-manager textarea:focus, .wedding-manager select:focus {
+  border-color: #c74257;
+  box-shadow: 0 0 0 3px rgb(199 66 87 / 15%);
+}
+.photo-uploader { border-color: #edddd4; background: #fff9f4; }
+.uploader-heading h2, .gallery-link-manager h3, .manager-section-heading h3,
+.photo-gallery-header h2, .gallery-empty h3 { color: #3e2e36; }
+.uploader-heading p, .manager-description, .selected-files, .quota-reached,
+.gallery-manager-hint, .gallery-empty p, .photo-count { color: #6d606a; }
+.quota-label, .file-picker { border-color: #e5d5ce; color: #61454e; }
+.manager-qr-state.active, .qr-share-title { color: #286c57; }
+.qr-share-card { border-color: #ead8d0; background: #fff8f3; }
+.qr-share-image { border-color: #eaded8; }
+.qr-share-copy code { color: #5f535c; }
+.whatsapp-link { color: #2f745a; }
+.gallery-empty { border-color: #e5d2c9; background: #fffaf6; }
+.gallery-empty-icon { border-color: #ead8cf; color: #ba4757; }
+.gallery-loading, .loading-mark { color: #a83d50; }
+.guest-header { border-color: var(--line); }
+.guest-badge, .guest-date { border-color: var(--line); background: var(--surface); color: var(--muted); }
+.guest-event-intro h1, .guest-locked h1 { color: var(--ink); }
+.guest-event-intro p:not(.eyebrow), .guest-date p:first-child { color: var(--muted); }
+.guest-camera-mark { border-color: #ead2c7; background: #fff0e5; color: #c74257; }
+.guest-date p:last-child { color: var(--ink); }
+.auth-story { border-color: var(--line); background: #f4e8dc; }
+.auth-story .brand-wordmark, .auth-story-content h2 { color: #302832; }
+.auth-story-icon { background: #fff5eb; color: #c74257; }
+.auth-story-content > p:last-child, .auth-story-foot, .auth-switch { color: #6d606a; }
+.auth-link { color: #a83349; }
+.auth-link:hover { color: #7e263a; }
+.wedding-manager > .rounded-3xl { border-color: #e8ddd6; background: #fff8f2; }
+.wedding-manager h3, .wedding-manager h4, .wedding-manager h5, .wedding-manager h6,
+.wedding-manager .text-stone-900, .wedding-manager .text-stone-800 { color: #302832; }
+.wedding-manager p { color: #6d606a; }
+.wedding-manager button.bg-\[\#73363b\], .wedding-manager button.bg-\[\#176b4d\],
+.wedding-manager .family-renew-fallback {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.wedding-manager button.bg-\[\#73363b\]:hover, .wedding-manager button.bg-\[\#176b4d\]:hover,
+.wedding-manager .family-renew-fallback:hover { background: var(--primary-hover); }
+.wedding-manager a.bg-\[\#176b4d\] { border-color: #2e7559; background: #347d6e; color: white; }
+.wedding-manager .text-\[\#73363b\] { color: #a83349; }
+.wedding-manager .text-rose-700 { color: #9d3048; }
+.wedding-manager .wedding-family-card { border-color: #e2d3cc; box-shadow: 0 2px 6px rgb(81 49 52 / 5%); }
+.wedding-manager .wedding-family-actions > button.border-\[\#b68a70\] { border-color: #c74257; color: #a83349; }
+.wedding-manager .wedding-family-actions > button.border-\[\#b68a70\]:hover { border-color: #a83349; background: #fff0ee; }
+.wedding-manager .wedding-family-actions > button.border-\[\#176b4d\] { border-color: #347d6e; color: #276852; }
+.wedding-manager .wedding-family-actions > button.border-\[\#176b4d\]:hover { background: #edf7f1; }
+.wedding-manager .family-recovery-form { border-color: #ead8cf; background: #fff8f2; }
+.wedding-manager .family-recovery-form > p { color: #554149; }
+.wedding-manager .qr-key-warning { border-color: #e4bdc3; background: #fff1f2; color: #842e41; }
+.wedding-manager .qr-key-warning strong { color: #6f2535; }

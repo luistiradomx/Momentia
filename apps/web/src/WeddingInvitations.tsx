@@ -511,8 +511,8 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
               <p>Si aún tienes el enlace anterior, pégalo para conservar exactamente el mismo QR. Si no, renueva la invitación: se creará un QR nuevo y el anterior dejará de funcionar.</p>
               <label className="sr-only" htmlFor={`recover-family-link-${group.id}`}>Enlace familiar que ya compartiste</label>
               <input id={`recover-family-link-${group.id}`} className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-3 text-sm" type="url" required value={familyRecoveryUrl} onChange={(event) => setFamilyRecoveryUrl(event.target.value)} placeholder="Pega el enlace original de esta familia" />
-              <button className="rounded-xl border border-stone-400 bg-white px-4 py-3 text-sm font-semibold text-[#24466f] hover:bg-[#edf2f8]" type="submit">Guardar este QR</button>
-              <button className="family-renew-fallback rounded-xl bg-[#24466f] px-4 py-3 text-sm font-semibold text-white hover:bg-[#173657]" type="button" onClick={() => void rotateFamilyInvitation(group)}>Crear QR nuevo</button>
+              <button className="rounded-xl border border-stone-400 bg-white px-4 py-3 text-sm font-semibold text-[#a83349] hover:bg-[#fff0ee]" type="submit">Guardar este QR</button>
+              <button className="family-renew-fallback rounded-xl bg-[#c74257] px-4 py-3 text-sm font-semibold text-white hover:bg-[#a83349]" type="button" onClick={() => void rotateFamilyInvitation(group)}>Crear QR nuevo</button>
             </form>}
             {editingGroupId === group.id && editDraft && <form className="mt-4 rounded-2xl border border-[#eadfd3] bg-[#faf7f1] p-4 sm:p-5" onSubmit={(event) => void saveFamilyGroup(event, group.id)}>
               <div>

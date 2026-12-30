@@ -2,11 +2,11 @@
 
 ## Dirección visual
 
-- Fondo `#EEF2F6`, superficies blancas, texto `#1F2D40`, secundario `#52647B`, primario `#24466F`, bordes `#D5DDE7` y selección `#E3EAF4`.
+- Fondo cálido `#FBF7F1`, superficies `#FFFDF9`, texto ciruela `#302832`, secundario `#6D606A`, coral `#C74257`, acento mango `#E9A640`, verde jade `#347D6E`, bordes `#E8DDD6` y selección `#F7E4E5`.
 - Manrope como tipografía principal con una pila de sistema como respaldo.
 - Bordes finos, radios moderados, sombras casi imperceptibles y acciones de altura compacta.
 - Iconos SVG propios y reutilizables en `apps/web/src/Icon.tsx`; no se agregó dependencia de iconos.
-- Se evita el uso de rojo y beige como colores principales del espacio de organización. La invitación pública conserva el diseño editorial y la ilustración originales.
+- El espacio de organización usa coral, mango y jade sobre una base cálida para sentirse festivo sin perder contraste. La invitación pública conserva el diseño editorial y la ilustración originales.
 
 ## Componentes y decisiones
 
