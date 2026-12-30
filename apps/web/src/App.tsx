@@ -1,7 +1,10 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, Suspense, lazy, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { PhotoGallery } from "./PhotoGallery";
-import { PublicWeddingInvitation, WeddingInvitationManager } from "./WeddingInvitations";
+import { Icon } from "./Icon";
+
+const PhotoGallery = lazy(() => import("./PhotoGallery").then((module) => ({ default: module.PhotoGallery })));
+const PublicWeddingInvitation = lazy(() => import("./WeddingInvitations").then((module) => ({ default: module.PublicWeddingInvitation })));
+const WeddingInvitationManager = lazy(() => import("./WeddingInvitations").then((module) => ({ default: module.WeddingInvitationManager })));
 
 type Organizer = { id: string; email: string; displayName: string };
 type MomentEvent = {
@@ -68,6 +71,7 @@ function today(): string {
 export default function App() {
   const [organizer, setOrganizer] = useState<Organizer | null>(null);
   const [events, setEvents] = useState<MomentEvent[]>([]);
+  const [eventsLoadFailed, setEventsLoadFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">("register");
@@ -86,8 +90,14 @@ export default function App() {
   const [weddingInvitationToken, setWeddingInvitationToken] = useState<string | null>(null);
 
   async function loadEvents() {
-    const result = await apiRequest<{ events: MomentEvent[] }>("/api/events");
-    setEvents(result.events);
+    setEventsLoadFailed(false);
+    try {
+      const result = await apiRequest<{ events: MomentEvent[] }>("/api/events");
+      setEvents(result.events);
+    } catch (caught) {
+      setEventsLoadFailed(true);
+      throw caught;
+    }
   }
 
   useEffect(() => {
@@ -122,8 +132,13 @@ export default function App() {
         const result = await apiRequest<{ user: Organizer }>("/api/auth/me");
         if (!active) return;
         setOrganizer(result.user);
-        const eventResult = await apiRequest<{ events: MomentEvent[] }>("/api/events");
-        if (active) setEvents(eventResult.events);
+        try {
+          const eventResult = await apiRequest<{ events: MomentEvent[] }>("/api/events");
+          if (active) setEvents(eventResult.events);
+        } catch (caught) {
+          if (active) setEventsLoadFailed(true);
+          throw caught;
+        }
       } catch (caught) {
         if (active && caught instanceof Error && caught.message !== "AUTH_REQUIRED") {
           setError(errorMessage(caught.message));
@@ -310,10 +325,10 @@ export default function App() {
   }
 
   if (!ready) {
-    return <main className="flex min-h-screen items-center justify-center px-5 text-sm text-stone-600">Cargando Momentia…</main>;
+    return <main className="loading-dashboard" aria-busy="true"><aside className="loading-sidebar"><span className="brand-wordmark">Momentia<span>.</span></span><span className="skeleton-bar nav-skeleton" /></aside><section className="loading-content"><span className="skeleton-bar title-skeleton" /><span className="skeleton-bar subtitle-skeleton" /><div className="loading-card-grid">{[0, 1, 2].map((index) => <div className="loading-event-card" key={index}><span className="skeleton-bar loading-cover-skeleton" /><span className="skeleton-bar loading-date-skeleton" /><span className="skeleton-bar loading-name-skeleton" /><span className="skeleton-bar loading-actions-skeleton" /></div>)}</div><span className="sr-only">Cargando tu espacio…</span></section></main>;
   }
 
-  if (weddingInvitationToken) return <PublicWeddingInvitation token={weddingInvitationToken} />;
+  if (weddingInvitationToken) return <Suspense fallback={<main className="app-loading">Preparando tu invitación…</main>}><PublicWeddingInvitation token={weddingInvitationToken} /></Suspense>;
   if (legacyInviteLink) {
     return (
       <main className="flex min-h-screen items-center justify-center px-4 py-10">
@@ -330,13 +345,13 @@ export default function App() {
   if (sharedEvent) {
     if (sharedEvent.access.status === "locked") {
       return (
-        <main className="flex min-h-screen items-center justify-center bg-[#faf9f7] px-4 py-10">
-          <section className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-sm sm:p-9">
-            <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-rose-50 text-2xl text-rose-800" aria-hidden="true">⌑</span>
-            <p className="mt-5 text-xs font-semibold tracking-[0.2em] text-rose-700 uppercase">Momentia · Álbum privado</p>
-            <h1 className="mt-3 text-2xl font-semibold tracking-tight text-stone-900">El álbum todavía está cerrado</h1>
-            <p className="mt-2 text-sm leading-6 text-stone-600">El acceso se habilita el día del evento. Guarda este QR y vuelve a abrirlo en esa fecha.</p>
-            <div className="mt-5 rounded-2xl bg-stone-50 px-4 py-3">
+        <main className="guest-page">
+          <section className="guest-locked">
+            <span className="guest-lock-icon" aria-hidden="true"><Icon name="lock" size={22} /></span>
+            <p className="eyebrow">Momentia · Álbum privado</p>
+            <h1>El álbum todavía está cerrado</h1>
+            <p className="guest-locked-copy">El acceso se habilita el día del evento. Guarda este QR y vuelve a abrirlo en esa fecha.</p>
+            <div className="guest-date">
               <p className="text-xs font-medium text-stone-500">{sharedEvent.name}</p>
               <p className="mt-1 font-semibold text-stone-900">{formatDate(sharedEvent.access.opensOn ?? sharedEvent.eventDate)}</p>
             </div>
@@ -345,18 +360,19 @@ export default function App() {
       );
     }
     return (
-      <main className="min-h-screen bg-[#faf9f7] px-4 py-6 sm:px-8 sm:py-10">
-        <div className="mx-auto max-w-5xl">
-          <header className="flex items-center justify-between gap-4 border-b border-stone-200 pb-4">
-            <a className="text-xs font-semibold tracking-[0.2em] text-rose-700 uppercase" href="/">Momentia</a>
-            <span className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-stone-600">Álbum por QR · sin cuenta</span>
+        <main className="guest-page">
+        <div className="guest-shell">
+          <header className="guest-header">
+            <a className="brand-wordmark" href="/">Momentia<span>.</span></a>
+            <span className="guest-badge"><Icon name="qr" size={15} /> Álbum por QR · sin cuenta</span>
           </header>
-          <section className="mt-7 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8">
-            <p className="text-xs font-semibold tracking-[0.18em] text-rose-700 uppercase">Evento</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">{sharedEvent.name}</h1>
-            <p className="mt-2 text-sm text-stone-600">{formatDate(sharedEvent.eventDate)} · Comparte aquí las fotos del evento.</p>
+          <section className="guest-event">
+            <div className="guest-event-intro">
+              <div><p className="eyebrow">El álbum del evento</p><h1>{sharedEvent.name}</h1><p>{formatDate(sharedEvent.eventDate)} <span aria-hidden="true">·</span> Guarda y comparte los momentos.</p></div>
+              <div className="guest-camera-mark" aria-hidden="true"><Icon name="camera" size={23} /></div>
+            </div>
             <PhotoUploader eventId={sharedEvent.id} onUploaded={() => setSharedGalleryRevision((current) => current + 1)} />
-            <PhotoGallery key={`${sharedEvent.id}-${sharedGalleryRevision}`} endpoint={`/api/events/${encodeURIComponent(sharedEvent.id)}/visitor/photos`} title="Todas las fotos" />
+            <Suspense fallback={<p className="gallery-loading" role="status">Preparando el álbum…</p>}><PhotoGallery key={`${sharedEvent.id}-${sharedGalleryRevision}`} endpoint={`/api/events/${encodeURIComponent(sharedEvent.id)}/visitor/photos`} title="Todas las fotos" /></Suspense>
           </section>
         </div>
       </main>
@@ -367,191 +383,86 @@ export default function App() {
 
   if (!organizer) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-8">
-        <section className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-9">
-          <p className="text-sm font-semibold tracking-[0.2em] text-rose-700 uppercase">Momentia</p>
-          <h1 className="mt-5 text-3xl font-semibold tracking-tight text-stone-900">
-            {mode === "register" ? "Crea tu cuenta" : mode === "login" ? "Qué bueno verte" : mode === "forgot" ? "Recupera tu cuenta" : "Elige una contraseña nueva"}
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-stone-600">
-            {mode === "register" ? "Empieza a reunir las fotos de tus eventos." : mode === "login" ? "Inicia sesión para volver a tus eventos." : mode === "forgot" ? "Te enviaremos un enlace para crear una contraseña nueva." : "El enlace de recuperación solo funciona una vez y vence en una hora."}
-          </p>
-          <form className="mt-7 space-y-4" onSubmit={submitAuth}>
-            {mode === "register" && (
-              <label className="block text-sm font-medium text-stone-700">
-                Nombre
-                <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" name="displayName" autoComplete="name" maxLength={80} required />
-              </label>
-            )}
-            {mode !== "reset" && <label className="block text-sm font-medium text-stone-700">
-              Correo electrónico
-              <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="email" name="email" autoComplete="email" maxLength={254} required />
-            </label>}
-            {(mode === "register" || mode === "login" || mode === "reset") && <label className="block text-sm font-medium text-stone-700">
-              Contraseña {mode === "reset" ? "nueva" : ""}
-              <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="password" name="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" || mode === "reset" ? 12 : 1} maxLength={128} required />
-              {(mode === "register" || mode === "reset") && <span className="mt-1 block text-xs font-normal text-stone-500">Usa al menos 12 caracteres.</span>}
-            </label>}
-            {error && <p className="rounded-xl bg-rose-50 px-3.5 py-3 text-sm text-rose-800" role="alert">{error}</p>}
-            {notice && <p className="rounded-xl bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800" role="status">{notice}</p>}
-            <button className="w-full rounded-xl bg-rose-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:opacity-60" type="submit" disabled={busy || (mode === "reset" && !passwordResetToken)}>
-              {busy ? "Un momento…" : mode === "register" ? "Crear cuenta" : mode === "login" ? "Iniciar sesión" : mode === "forgot" ? "Enviar instrucciones" : "Guardar contraseña nueva"}
-            </button>
-          </form>
-          {mode === "login" && <button className="mt-4 w-full text-center text-sm font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={() => { setError(null); setNotice(null); setMode("forgot"); }}>¿Olvidaste tu contraseña?</button>}
-          <p className="mt-6 text-center text-sm text-stone-600">
-            {mode === "register" ? "¿Ya tienes una cuenta?" : mode === "login" ? "¿Primera vez en Momentia?" : "¿Recordaste la contraseña?"}{" "}
-            <button className="font-semibold text-rose-700 underline-offset-4 hover:underline" type="button" onClick={() => { setError(null); setNotice(null); setMode(mode === "register" ? "login" : mode === "login" ? "register" : "login"); }}>
-              {mode === "register" ? "Inicia sesión" : mode === "login" ? "Regístrate" : "Inicia sesión"}
-            </button>
-          </p>
+      <main className="auth-layout">
+        <section className="auth-story" aria-label="Momentia">
+          <a className="brand-wordmark" href="/">Momentia<span>.</span></a>
+          <div className="auth-story-content">
+            <span className="auth-story-icon"><Icon name="image" size={24} /></span>
+            <p className="eyebrow">Tus recuerdos, juntos</p>
+            <h2>Cada momento merece ser recordado.</h2>
+            <p>Un espacio privado para reunir las fotos de cada celebración.</p>
+          </div>
+          <span className="auth-story-foot">Álbumes compartidos, hechos para volver.</span>
+        </section>
+        <section className="auth-panel">
+          <div className="auth-card">
+            <a className="auth-mobile-brand brand-wordmark" href="/">Momentia<span>.</span></a>
+            <p className="eyebrow auth-kicker">Tu espacio personal</p>
+            <h1>{mode === "register" ? "Crea tu cuenta" : mode === "login" ? "Qué bueno verte" : mode === "forgot" ? "Recupera tu cuenta" : "Elige una contraseña nueva"}</h1>
+            <p className="auth-subtitle">{mode === "register" ? "Empieza a reunir las fotos de tus eventos." : mode === "login" ? "Inicia sesión para volver a tus eventos." : mode === "forgot" ? "Te enviaremos un enlace para crear una contraseña nueva." : "El enlace de recuperación solo funciona una vez y vence en una hora."}</p>
+            <form className="auth-form" onSubmit={submitAuth}>
+              {mode === "register" && <label>Nombre<input name="displayName" autoComplete="name" maxLength={80} required /></label>}
+              {mode !== "reset" && <label>Correo electrónico<input type="email" name="email" autoComplete="email" maxLength={254} required /></label>}
+              {(mode === "register" || mode === "login" || mode === "reset") && <label>Contraseña {mode === "reset" ? "nueva" : ""}<input type="password" name="password" autoComplete={mode === "login" ? "current-password" : "new-password"} minLength={mode === "register" || mode === "reset" ? 12 : 1} maxLength={128} required />{(mode === "register" || mode === "reset") && <span className="field-hint">Usa al menos 12 caracteres.</span>}</label>}
+              {error && <p className="status-box status-error" role="alert">{error}</p>}
+              {notice && <p className="status-box status-success" role="status">{notice}</p>}
+              <button className="button-primary auth-submit" type="submit" disabled={busy || (mode === "reset" && !passwordResetToken)}>{busy ? "Un momento…" : mode === "register" ? "Crear cuenta" : mode === "login" ? "Iniciar sesión" : mode === "forgot" ? "Enviar instrucciones" : "Guardar contraseña nueva"}</button>
+            </form>
+            {mode === "login" && <button className="auth-link auth-recovery" type="button" onClick={() => { setError(null); setNotice(null); setMode("forgot"); }}>¿Olvidaste tu contraseña?</button>}
+            <p className="auth-switch">{mode === "register" ? "¿Ya tienes una cuenta?" : mode === "login" ? "¿Primera vez en Momentia?" : "¿Recordaste la contraseña?"}{" "}<button className="auth-link" type="button" onClick={() => { setError(null); setNotice(null); setMode(mode === "register" ? "login" : mode === "login" ? "register" : "login"); }}>{mode === "register" ? "Inicia sesión" : mode === "login" ? "Regístrate" : "Inicia sesión"}</button></p>
+          </div>
         </section>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen px-4 py-7 sm:px-8 sm:py-10">
-      <div className="mx-auto max-w-5xl">
-        <header className="flex items-center justify-between gap-4">
-          <a className="text-sm font-semibold tracking-[0.2em] text-rose-700 uppercase" href="/">Momentia</a>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm text-stone-600 sm:inline">Hola, {organizer.displayName}</span>
-            <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white disabled:opacity-60" type="button" onClick={logout} disabled={busy}>Salir</button>
-          </div>
-        </header>
-
-        <section className="mt-10 flex flex-col gap-5 sm:mt-14 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-rose-700">Tu espacio</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Tus eventos</h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-stone-600 sm:text-base">Crea tu álbum, comparte un QR y reúne los recuerdos del evento.</p>
-          </div>
-          <button
-            className="inline-flex min-h-12 items-center justify-center rounded-xl bg-rose-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700"
-            type="button"
-            aria-expanded={showNewEventForm}
-            aria-controls={showNewEventForm ? "new-event-form" : undefined}
-            onClick={() => setShowNewEventForm(!showNewEventForm)}
-          >
-            {showNewEventForm ? "Cancelar" : "+ Nuevo evento"}
-          </button>
-        </section>
-
-        {showNewEventForm && (
-          <section id="new-event-form" className="mt-7 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
-            <div className="mb-5">
-              <h2 className="text-lg font-semibold text-stone-900">Crear evento</h2>
-              <p className="mt-1 text-sm text-stone-600">Añade los datos principales. Después podrás compartir el QR y subir fotos.</p>
-            </div>
-            <EventForm key={`new-${events.length}`} onSubmit={createEvent} submitLabel="Crear evento" />
+    <main className="dashboard-app">
+      <aside className="sidebar" aria-label="Navegación principal">
+        <a className="brand-wordmark" href="/">Momentia<span>.</span></a>
+        <p className="sidebar-label">ESPACIO</p>
+        <nav><a className="sidebar-link active" href="/" aria-current="page"><Icon name="image" size={18} />Eventos</a></nav>
+        <div className="sidebar-bottom">
+          <div className="profile-chip"><span className="profile-avatar" aria-hidden="true">{organizer.displayName.trim().charAt(0).toLocaleUpperCase("es-MX")}</span><span className="profile-copy"><strong>{organizer.displayName}</strong><small>{organizer.email}</small></span></div>
+          <button className="sidebar-logout" type="button" onClick={logout} disabled={busy}><Icon name="logout" size={17} />Cerrar sesión</button>
+        </div>
+      </aside>
+      <div className="dashboard-main">
+        <header className="mobile-topbar"><a className="brand-wordmark" href="/">Momentia<span>.</span></a><button className="mobile-logout" type="button" onClick={logout} disabled={busy} aria-label="Cerrar sesión"><Icon name="logout" size={18} /></button></header>
+        <div className="dashboard-content">
+          <section className="page-heading">
+            <div><p className="eyebrow">Tu espacio</p><h1>Tus eventos</h1><p className="page-subtitle">Cada momento merece ser recordado.</p></div>
+            <button className="button-primary new-event-button" type="button" aria-expanded={showNewEventForm} aria-controls={showNewEventForm ? "new-event-form" : undefined} onClick={() => setShowNewEventForm(!showNewEventForm)}><Icon name={showNewEventForm ? "close" : "plus"} size={17} />{showNewEventForm ? "Cerrar" : "Nuevo evento"}</button>
           </section>
-        )}
-
-        <section className="mt-9" aria-labelledby="event-list-title">
-          <div className="flex items-end justify-between gap-4 border-b border-stone-200 pb-4">
-            <div>
-              <h2 id="event-list-title" className="text-xl font-semibold text-stone-900">Tus álbumes</h2>
-              <p className="mt-1 text-sm text-stone-600">{events.length} {events.length === 1 ? "evento" : "eventos"}</p>
-            </div>
-          </div>
-            {error && <p className="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{error}</p>}
-            {notice && <p className="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{notice}</p>}
-            {events.length === 0 ? (
-              <div className="mt-5 rounded-3xl border border-dashed border-stone-300 bg-white/70 px-5 py-12 text-center">
-                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-rose-50 text-xl text-rose-700" aria-hidden="true">✦</div>
-                <p className="mt-4 font-semibold text-stone-900">Aún no tienes eventos</p>
-                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-stone-600">Crea el primero para reunir las fotos y compartir un QR privado con tus invitados.</p>
-                {!showNewEventForm && <button className="mt-5 rounded-xl bg-rose-700 px-5 py-3 text-sm font-semibold text-white hover:bg-rose-800" type="button" onClick={() => setShowNewEventForm(true)}>Crear mi primer evento</button>}
-              </div>
-            ) : (
-              <ul className="mt-5 space-y-5">
-                {events.map((item) => (
-                  <li key={item.id} className="overflow-hidden rounded-3xl border border-stone-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-7">
-                    {editingId === item.id ? (
-                      <>
-                        <h3 className="font-semibold text-stone-900">Editar evento</h3>
-                        <EventForm
-                          key={item.id}
-                          initial={item}
-                          onSubmit={(input) => updateEvent(item.id, input)}
-                          onCancel={() => setEditingId(null)}
-                          submitLabel="Guardar cambios"
-                        />
-                      </>
-                    ) : (
-                      <div>
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0">
-                            <h3 className="break-words text-xl font-semibold leading-snug text-stone-900 sm:text-2xl">{item.name}</h3>
-                            <p className="mt-2 text-sm text-stone-600">{formatDate(item.eventDate)}</p>
-                          </div>
-                          <span className="inline-flex w-fit shrink-0 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-700">
-                            {item.galleryLinkActive ? "QR listo" : "QR pendiente"}
-                          </span>
-                        </div>
-                        <div className="mt-6 border-t border-stone-100 pt-5">
-                          <p className="mb-3 text-xs font-semibold tracking-wide text-stone-500 uppercase">Administrar evento</p>
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                            <button className="min-h-12 rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 transition hover:border-stone-400 hover:bg-stone-50" type="button" onClick={() => setEditingId(item.id)}>Editar evento</button>
-                            <button className="min-h-12 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800 transition hover:bg-rose-100" type="button" onClick={() => toggleEventGallery(item.id)}>
-                              {galleryEventId === item.id ? "Cerrar panel" : "Álbum y QR"}
-                            </button>
-                            <button className="min-h-12 rounded-xl border border-[#c8b6a9] bg-[#faf7f2] px-4 py-3 text-sm font-medium text-[#73363b] transition hover:bg-[#f4ebe1]" type="button" onClick={() => toggleWeddingManager(item.id)}>
-                              {weddingEventId === item.id ? "Cerrar invitación" : "Invitación de boda"}
-                            </button>
-                          </div>
-                          <div className="mt-3 flex justify-end">
-                            <button className="rounded-lg px-3 py-2 text-sm font-medium text-rose-700 transition hover:bg-rose-50" type="button" onClick={() => void deleteEvent(item)}>Archivar evento</button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    {weddingEventId === item.id && <WeddingInvitationManager eventId={item.id} eventName={item.name} key={`wedding-${item.id}`} />}
-                    {galleryEventId === item.id && (
-                      <div className="mt-6 border-t border-stone-200 pt-5">
-                        <GalleryLinkManager
-                          eventId={item.id}
-                          eventName={item.name}
-                          active={item.galleryLinkActive}
-                          url={galleryLink?.eventId === item.id ? galleryLink.url : null}
-                          onCreate={() => createGalleryLink(item.id)}
-                          onRevoke={() => revokeGalleryLink(item.id)}
-                        />
-                        <div className="my-6 border-t border-stone-100" />
-                        <PhotoUploader eventId={item.id} owner onUploaded={() => setGalleryRevision((current) => current + 1)} />
-                        {item.photoAccessOpen ? <>
-                          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                              <h4 className="font-semibold text-stone-900">Administrar álbum</h4>
-                              <p className="mt-1 text-xs text-stone-600">Selecciona la portada, oculta contenido o elimina fotos. La descarga requiere tu sesión.</p>
-                            </div>
-                            <button className="rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800" type="button" onClick={() => downloadAlbum(item.id)}>Descargar álbum ZIP</button>
-                          </div>
-                          <PhotoGallery
-                            key={`${item.id}-${galleryRevision}`}
-                            endpoint={`/api/events/${encodeURIComponent(item.id)}/photos`}
-                            title="Fotos del evento"
-                            manager={{
-                              coverPhotoId: item.coverPhotoId,
-                              onSetCover: (photoId) => setCoverPhoto(item.id, photoId),
-                              onSetHidden: (photoId, hidden) => setPhotoHidden(item.id, photoId, hidden),
-                              onDelete: (photoId) => deletePhoto(item.id, photoId),
-                            }}
-                          />
-                        </> : <div className="mt-4 rounded-2xl border border-[#e8d8c5] bg-[#faf5ed] p-4 text-sm leading-6 text-stone-700" role="status">
-                          El álbum está cerrado para todos hasta el {formatDate(item.eventDate)}. Puedes agregar tus fotos ahora; la galería, la moderación y la descarga se habilitarán cuando abra el evento.
-                        </div>}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
+          {error && <p className="status-box status-error dashboard-notice" role="alert">{error}</p>}
+          {notice && <p className="status-box status-success dashboard-notice" role="status">{notice}</p>}
+          {showNewEventForm && <section id="new-event-form" className="surface-card new-event-form"><div className="section-title-row"><div><p className="eyebrow">Un nuevo recuerdo</p><h2>Crear evento</h2><p>Añade los datos principales; después podrás compartir su QR.</p></div></div><EventForm key={`new-${events.length}`} onSubmit={createEvent} submitLabel="Crear evento" onCancel={() => setShowNewEventForm(false)} /></section>}
+          <section className="events-section" aria-labelledby="event-list-title">
+            <div className="events-section-heading"><div><h2 id="event-list-title">Tus álbumes</h2><p>{events.length} {events.length === 1 ? "evento" : "eventos"}</p></div></div>
+            {eventsLoadFailed ? <div className="events-error-state"><div className="empty-state-icon"><Icon name="image" size={20} /></div><h3>No pudimos cargar tus eventos</h3><p>Revisa tu conexión e inténtalo otra vez.</p><button className="button-secondary" type="button" onClick={() => void loadEvents().catch(() => undefined)}>Intentar de nuevo</button></div> : events.length === 0 ? <div className="empty-state"><div className="empty-state-icon"><Icon name="spark" size={21} /></div><h3>Aún no tienes eventos</h3><p>Crea tu primer álbum para reunir fotos y compartir un QR privado con tus invitados.</p>{!showNewEventForm && <button className="button-primary" type="button" onClick={() => setShowNewEventForm(true)}><Icon name="plus" size={17} />Crear mi primer evento</button>}</div> : <ul className={`event-grid ${events.length === 1 ? "single-event" : ""}`}>
+              {events.map((item) => <li key={item.id} className="event-grid-item"><article className="event-card">
+                {editingId === item.id ? <div className="event-edit-body"><div className="card-edit-heading"><div><p className="eyebrow">Datos del evento</p><h3>Editar evento</h3></div><button className="icon-button" type="button" onClick={() => setEditingId(null)} aria-label="Cerrar edición"><Icon name="close" /></button></div><EventForm key={item.id} initial={item} onSubmit={(input) => updateEvent(item.id, input)} onCancel={() => setEditingId(null)} submitLabel="Guardar cambios" /></div> : <>
+                  <div className="event-cover"><EventCover event={item} /><span className={`event-status ${item.photoAccessOpen ? "is-open" : "is-locked"}`}><span className="status-dot" />{item.photoAccessOpen ? "Álbum abierto" : `Abre ${formatShortDate(item.eventDate)}`}</span><details className="event-menu"><summary aria-label={`Opciones de ${item.name}`}><Icon name="more" size={19} /></summary><div className="event-menu-popover"><button className="archive-action" type="button" onClick={() => void deleteEvent(item)}>Archivar evento</button></div></details></div>
+                  <div className="event-card-body"><div className="event-date-line"><Icon name="calendar" size={15} /><span>{formatDate(item.eventDate)}</span></div><h3>{item.name}</h3><p className="card-qr-state"><Icon name="qr" size={15} />{item.galleryLinkActive ? "QR activo" : "Todavía sin QR"}</p><div className="event-card-actions"><button className={`card-action ${galleryEventId === item.id ? "selected" : ""}`} type="button" onClick={() => toggleEventGallery(item.id)}><Icon name="image" size={17} /><span>{galleryEventId === item.id ? "Cerrar álbum" : "Álbum y QR"}</span></button><button className={`card-action ${weddingEventId === item.id ? "selected" : ""}`} type="button" onClick={() => toggleWeddingManager(item.id)}><Icon name="users" size={17} /><span>{weddingEventId === item.id ? "Cerrar invitación" : "Invitación"}</span></button><button className="card-action" type="button" onClick={() => setEditingId(item.id)}><Icon name="edit" size={16} /><span>Editar</span></button></div></div>
+                </>}
+                {weddingEventId === item.id && <div className="event-card-panel wedding-manager"><Suspense fallback={<p className="gallery-loading" role="status">Preparando invitaciones…</p>}><WeddingInvitationManager eventId={item.id} eventName={item.name} key={`wedding-${item.id}`} /></Suspense></div>}
+                {galleryEventId === item.id && <div className="event-card-panel album-manager"><GalleryLinkManager eventId={item.id} eventName={item.name} active={item.galleryLinkActive} url={galleryLink?.eventId === item.id ? galleryLink.url : null} onCreate={() => createGalleryLink(item.id)} onRevoke={() => revokeGalleryLink(item.id)} /><div className="panel-divider" /><PhotoUploader eventId={item.id} owner onUploaded={() => setGalleryRevision((current) => current + 1)} />{item.photoAccessOpen ? <><div className="album-admin-heading"><div><h4>Administrar álbum</h4><p>Elige la portada, oculta o elimina fotos.</p></div><button className="button-secondary download-button" type="button" onClick={() => downloadAlbum(item.id)}><Icon name="download" size={16} />Descargar ZIP</button></div><Suspense fallback={<p className="gallery-loading" role="status">Preparando la galería…</p>}><PhotoGallery key={`${item.id}-${galleryRevision}`} endpoint={`/api/events/${encodeURIComponent(item.id)}/photos`} title="Fotos del evento" manager={{ coverPhotoId: item.coverPhotoId, onSetCover: (photoId) => setCoverPhoto(item.id, photoId), onSetHidden: (photoId, hidden) => setPhotoHidden(item.id, photoId, hidden), onDelete: (photoId) => deletePhoto(item.id, photoId) }} /></Suspense></> : <div className="locked-album-note" role="status"><span><Icon name="lock" size={17} /></span><p><strong>El álbum se abre el {formatDate(item.eventDate)}.</strong> Puedes agregar tus fotos ahora. La galería, moderación y descarga estarán disponibles cuando llegue la fecha.</p></div>}</div>}
+              </article></li>)}
+            </ul>}
           </section>
+        </div>
       </div>
     </main>
   );
+}
+
+function EventCover({ event }: { event: MomentEvent }) {
+  const [unavailable, setUnavailable] = useState(false);
+  const showPhoto = Boolean(event.coverPhotoId && event.photoAccessOpen && !unavailable);
+  return <div className={`event-cover-art ${showPhoto ? "has-photo" : ""}`}>
+    {showPhoto && <img src={`/api/events/${encodeURIComponent(event.id)}/cover`} alt="" onError={() => setUnavailable(true)} />}
+    {!showPhoto && <><span className="cover-orbit cover-orbit-one" /><span className="cover-orbit cover-orbit-two" /><span className="cover-photo-mark"><Icon name="image" size={27} /></span><span className="cover-caption">MOMENTIA · RECUERDOS EN COMÚN</span></>}
+  </div>;
 }
 
 function PhotoUploader({ eventId, owner = false, onUploaded }: { eventId: string; owner?: boolean; onUploaded?: () => void }) {
@@ -629,39 +540,40 @@ function PhotoUploader({ eventId, owner = false, onUploaded }: { eventId: string
 
   const quotaReached = !owner && remaining === 0;
   return (
-    <section className="mt-6 rounded-2xl bg-stone-50 p-4 sm:p-5" aria-labelledby={`upload-title-${eventId}`}>
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+    <section className="photo-uploader" aria-labelledby={`upload-title-${eventId}`}>
+      <div className="uploader-heading">
         <div>
-          <h2 id={`upload-title-${eventId}`} className="font-semibold text-stone-900">{owner ? "Agrega tus fotos" : "Comparte tus fotos"}</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-5 text-stone-600">{owner
+          <h2 id={`upload-title-${eventId}`}>{owner ? "Agrega tus fotos" : "Comparte tus fotos"}</h2>
+          <p>{owner
             ? "Como organizador puedes subir fotos directamente al álbum."
             : "No necesitas cuenta. Toma una foto o elige imágenes de tu galería; este navegador puede aportar hasta 30 fotos al evento."}</p>
         </div>
-        {!owner && remaining !== null && <span className="mt-2 inline-flex w-fit rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-stone-700">{remaining} de 30 disponibles</span>}
+        {!owner && remaining !== null && <span className="quota-label">{remaining} de 30 disponibles</span>}
       </div>
-      <button className="mt-4 w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto" type="button" onClick={() => cameraInput.current?.click()} disabled={busy || quotaReached}>
-        {busy ? "Subiendo…" : "Tomar foto"}
+      <div className="uploader-actions">
+      <button className="button-secondary camera-button" type="button" onClick={() => cameraInput.current?.click()} disabled={busy || quotaReached}>
+        <Icon name="camera" size={17} />{busy ? "Subiendo…" : "Abrir cámara"}
       </button>
       <input className="sr-only" type="file" ref={cameraInput} accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Tomar una foto con la cámara trasera" disabled={busy || quotaReached} onChange={(event) => {
         const captured = event.currentTarget.files?.[0];
         if (captured) void uploadFiles([captured]);
       }} />
-      <form className="mt-4 space-y-3" onSubmit={uploadSelected}>
-        <label className="block text-sm font-medium text-stone-700">
-          Elige fotos de tu galería
-          <input className="mt-1.5 block w-full rounded-xl border border-stone-300 bg-white px-3 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-rose-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-rose-800" type="file" ref={fileInput} accept="image/jpeg,image/png,image/webp" multiple disabled={busy || quotaReached} onChange={(event) => {
+      <form className="uploader-form" onSubmit={uploadSelected}>
+        <label className="file-picker" htmlFor={`upload-files-${eventId}`}><Icon name="image" size={17} /><span>Elegir fotos</span><small>{files.length ? `${files.length} seleccionadas` : "Desde este dispositivo"}</small>
+          <input className="sr-only" id={`upload-files-${eventId}`} type="file" ref={fileInput} accept="image/jpeg,image/png,image/webp" multiple disabled={busy || quotaReached} onChange={(event) => {
             const selected = Array.from(event.currentTarget.files ?? []);
             setFiles(selected.slice(0, 10));
             setStatus(null);
             setError(selected.length > 10 ? "La tanda se limitó a las primeras 10 fotos." : null);
           }} />
         </label>
-        {files.length > 0 && <p className="text-xs text-stone-600">{files.length} {files.length === 1 ? "foto seleccionada" : "fotos seleccionadas"}</p>}
-        {error && <p className="text-sm text-rose-800" role="alert">{error}</p>}
-        {status && <p className="text-sm text-emerald-800" role="status" aria-live="polite">{status}</p>}
-        {quotaReached && <p className="text-sm text-stone-600">Este navegador ya llegó al límite de 30 fotos para el evento.</p>}
-        <button className="w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto" type="submit" disabled={busy || files.length === 0 || quotaReached}>{busy ? "Subiendo…" : "Subir fotos"}</button>
+        {files.length > 0 && <p className="selected-files">{files.map((file) => file.name).join(" · ")}</p>}
+        {error && <p className="status-box status-error" role="alert">{error}</p>}
+        {status && <p className="status-box status-success" role="status" aria-live="polite">{status}</p>}
+        {quotaReached && <p className="quota-reached">Este navegador ya llegó al límite de 30 fotos para el evento.</p>}
+        <button className="button-primary upload-submit" type="submit" disabled={busy || files.length === 0 || quotaReached}><Icon name="upload" size={16} />{busy ? "Subiendo…" : "Subir fotos"}</button>
       </form>
+      </div>
     </section>
   );
 }
@@ -767,34 +679,35 @@ function GalleryLinkManager({
   }
 
   return (
-    <section aria-label="Enlace de galería">
-      <h3 className="font-semibold text-stone-900">QR del evento</h3>
-      <p className="mt-1 text-sm leading-5 text-stone-600">Puedes compartir el QR antes; el álbum se abrirá el día del evento. Desde entonces, quien tenga el QR puede ver el álbum y subir hasta 30 fotos desde su navegador, sin crear una cuenta. Renovarlo invalida el QR anterior.</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60" type="button" onClick={() => void create()} disabled={busy}>
+    <section className="gallery-link-manager" aria-label="Enlace de galería">
+      <div className="manager-section-heading"><div><p className="eyebrow">Acceso compartido</p><h3>QR del evento</h3></div><span className={`manager-qr-state ${active ? "active" : ""}`}><span className="status-dot" />{active ? "Activo" : "Sin crear"}</span></div>
+      <p className="manager-description">Comparte este QR para que tus invitados abran el álbum el día del evento y aporten hasta 30 fotos desde su navegador. Renovarlo invalida el anterior.</p>
+      <div className="manager-controls">
+        <button className="button-secondary" type="button" onClick={() => void create()} disabled={busy}>
           {busy ? "Procesando…" : active ? "Renovar QR" : "Crear QR"}
         </button>
-        {active && <button className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60" type="button" onClick={() => void revoke()} disabled={busy}>Revocar QR</button>}
+        {active && <button className="button-quiet danger-quiet" type="button" onClick={() => void revoke()} disabled={busy}>Revocar QR</button>}
       </div>
-      {message && <p className="mt-3 text-sm text-stone-700" role="status">{message}</p>}
+      {message && <p className="manager-feedback" role="status">{message}</p>}
       {needsRecovery && <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void recover(event)}>
         <label className="sr-only" htmlFor={`recover-gallery-link-${eventId}`}>Enlace actual del QR</label>
         <input id={`recover-gallery-link-${eventId}`} className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-3 text-sm" type="url" required value={recoveryUrl} onChange={(event) => setRecoveryUrl(event.target.value)} placeholder={`Pega el enlace que compartiste para ${eventName}`} />
         <button className="rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60" type="submit" disabled={busy}>{busy ? "Guardando…" : "Recuperar QR actual"}</button>
       </form>}
       {currentUrl && (
-        <div className="mt-4 flex flex-col items-start gap-4 rounded-2xl bg-stone-50 p-4 sm:flex-row sm:items-center">
-          <div className="rounded-xl bg-white p-3">
+        <div className="qr-share-card">
+          <div className="qr-share-image">
             <QRCodeSVG value={currentUrl} size={164} level="M" marginSize={2} title="Código QR del enlace de galería" />
           </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-stone-900">QR listo para compartir</p>
-            <code className="mt-2 block break-all text-xs leading-5 text-stone-600">{currentUrl}</code>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" type="button" onClick={() => void copy()}>Copiar enlace</button>
-              <a className="rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm font-medium text-stone-700 hover:bg-white" href={currentUrl} target="_blank" rel="noreferrer">Probar QR</a>
-              <a className="rounded-xl bg-[#176b4d] px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-[#11543c]" href={`https://wa.me/?text=${encodeURIComponent(`Te comparto el QR del evento ${eventName}: ${currentUrl}`)}`} target="_blank" rel="noreferrer">Compartir por WhatsApp</a>
+          <div className="qr-share-copy">
+            <p className="qr-share-title"><Icon name="check" size={16} />QR listo para compartir</p>
+            <code>{currentUrl}</code>
+            <div className="qr-share-actions">
+              <button className="button-secondary" type="button" onClick={() => void copy()}>Copiar enlace</button>
+              <a className="button-secondary" href={currentUrl} target="_blank" rel="noreferrer">Probar QR</a>
+              <a className="button-secondary whatsapp-link" href={`https://wa.me/?text=${encodeURIComponent(`Te comparto el QR del evento ${eventName}: ${currentUrl}`)}`} target="_blank" rel="noreferrer">Compartir por WhatsApp</a>
             </div>
+            {message && <p className="qr-share-feedback" role="status">{message}</p>}
           </div>
         </div>
       )}
@@ -836,22 +749,22 @@ function EventForm({
   }
 
   return (
-    <form className="mt-5 space-y-4" onSubmit={submit}>
-      <label className="block text-sm font-medium text-stone-700">
+    <form className="event-form" onSubmit={submit}>
+      <label>
         Nombre del evento
-        <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" value={name} onChange={(event) => setName(event.target.value)} minLength={1} maxLength={120} required />
+        <input value={name} onChange={(event) => setName(event.target.value)} minLength={1} maxLength={120} required />
       </label>
-      <label className="block text-sm font-medium text-stone-700">
+      <label>
         Fecha
-        <input className="mt-1.5 w-full rounded-xl border border-stone-300 px-3.5 py-3 text-base outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} required />
-        <span className="mt-1 block text-xs font-normal text-stone-500">El álbum se abre el día del evento a las 00:00, hora de Ciudad de México.</span>
+        <input type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} required />
+        <span className="field-hint">El álbum se abre el día del evento a las 00:00, hora de Ciudad de México.</span>
       </label>
-      {error && <p className="text-sm text-rose-800" role="alert">{error}</p>}
-      <div className="flex gap-2">
-        <button className="flex-1 rounded-xl bg-rose-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:opacity-60" type="submit" disabled={busy}>
+      {error && <p className="status-box status-error" role="alert">{error}</p>}
+      <div className="event-form-actions">
+        <button className="button-primary" type="submit" disabled={busy}>
           {busy ? "Guardando…" : submitLabel}
         </button>
-        {onCancel && <button className="rounded-xl border border-stone-300 px-4 py-3.5 text-sm font-medium text-stone-700 hover:bg-stone-50" type="button" onClick={onCancel}>Cancelar</button>}
+        {onCancel && <button className="button-secondary" type="button" onClick={onCancel}>Cancelar</button>}
       </div>
     </form>
   );
@@ -860,4 +773,9 @@ function EventForm({
 function formatDate(value: string): string {
   const date = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
   return new Intl.DateTimeFormat("es-MX", { dateStyle: "long", timeZone: "UTC" }).format(date);
+}
+
+function formatShortDate(value: string): string {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
+  return new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "short", timeZone: "UTC" }).format(date);
 }

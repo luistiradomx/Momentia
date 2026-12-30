@@ -62,7 +62,7 @@ async function json<T>(response: Response): Promise<T> {
   return await response.json() as T;
 }
 
-test("API acceptance: auth, privacy, concurrent photo quota, gallery and recovery", async (t) => {
+test("API acceptance: organizer auth, event QR, concurrent photo quota and recovery", async (t) => {
   assert.ok(process.env.DATABASE_URL, "DATABASE_URL must point to a local test database");
   const prisma = new PrismaClient();
   const storage = new MemoryPhotoStorage();
@@ -117,7 +117,7 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
       assert.equal((await request("/api/health", { headers: { Origin: "http://untrusted.example" } })).status, 403);
     });
 
-    await t.test("organizer account, event ownership, invite and revoke", async () => {
+    await t.test("organizer account, event ownership and anonymous QR access", async () => {
       const registration = await post("/api/auth/register", {
         email: ownerEmail,
         password: "Correct horse battery staple 2026!",
@@ -160,40 +160,28 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
       assert.equal((await json<{ event: { name: string } }>(updatedEvent)).event.name, "Celebración actualizada");
       assert.equal((await json<{ events: unknown[] }>(await request("/api/events", { headers: { Cookie: ownerCookie } }))).events.length, 2);
 
-      const invalidInvite = await post("/api/guest/session", { token: "A".repeat(43) });
-      assert.equal(invalidInvite.status, 401);
-      const createdInvite = await post(`/api/events/${event.id}/invites`, { displayName: "Invitada" }, ownerCookie);
-      assert.equal(createdInvite.status, 201);
-      const createdInviteData = await json<{ guest: { id: string }; invite: { url: string } }>(createdInvite);
-      guestId = createdInviteData.guest.id;
-      const initialInviteUrl = new URL(createdInviteData.invite.url);
-      const initialToken = initialInviteUrl.pathname.split("/").pop()!;
-      const initialGuestSession = await post("/api/guest/session", { token: initialToken });
-      assert.equal(initialGuestSession.status, 200);
-      const rotated = await post(`/api/events/${event.id}/invites/${guestId}/rotate`, {}, ownerCookie);
-      assert.equal(rotated.status, 201);
-      assert.equal((await post("/api/guest/session", { token: initialToken })).status, 401);
-
-      const rotatedInviteUrl = new URL((await json<{ invite: { url: string } }>(rotated)).invite.url);
-      const guestSession = await post("/api/guest/session", { token: rotatedInviteUrl.pathname.split("/").pop()! });
-      assert.equal(guestSession.status, 200);
-      guestCookie = cookieFrom(guestSession, "momentia_guest_session");
-      assert.equal((await request("/api/guest/me", { headers: { Cookie: guestCookie } })).status, 200);
-
-      const revokeInvite = await post(`/api/events/${event.id}/invites`, { displayName: "Invitada revocada" }, ownerCookie);
-      const revokeInviteData = await json<{ guest: { id: string }; invite: { url: string } }>(revokeInvite);
-      const revokeInviteToken = new URL(revokeInviteData.invite.url).pathname.split("/").pop()!;
-      const revokedSession = await post("/api/guest/session", { token: revokeInviteToken });
-      const revokedGuestCookie = cookieFrom(revokedSession, "momentia_guest_session");
-      const revoked = await post(`/api/events/${event.id}/invites/${revokeInviteData.guest.id}/revoke`, {}, ownerCookie);
-      assert.equal(revoked.status, 204);
-      assert.equal((await request("/api/guest/me", { headers: { Cookie: revokedGuestCookie } })).status, 401);
-
+      const invalidQr = await post(`/api/event-access/${"A".repeat(43)}`, {});
+      assert.equal(invalidQr.status, 404);
       const galleryLinkResponse = await post(`/api/events/${event.id}/gallery-link`, {}, ownerCookie);
       assert.equal(galleryLinkResponse.status, 201);
       galleryToken = new URL((await json<{ url: string }>(galleryLinkResponse)).url).pathname.split("/").pop()!;
       assert.equal((await request(`/api/gallery/${galleryToken}/photos`)).status, 200);
       assert.equal((await request(`/api/gallery/${"A".repeat(43)}/photos`)).status, 404);
+      const qrAccess = await post(`/api/event-access/${galleryToken}`, {});
+      assert.equal(qrAccess.status, 200);
+      assert.deepEqual((await json<{ access: { status: string }; photosRemaining: number }>(qrAccess)).access, { status: "open" });
+      guestCookie = cookieFrom(qrAccess, `momentia_event_${event.id}`);
+      const anonymousGuests = await prisma.guest.findMany({ where: { eventId: event.id, anonymousAccess: true } });
+      assert.equal(anonymousGuests.length, 1);
+      guestId = anonymousGuests[0]!.id;
+      const visitorToken = guestCookie.slice(guestCookie.indexOf("=") + 1);
+      assert.equal(visitorToken.length, 43);
+      assert.ok(await prisma.visitorSession.findUnique({ where: { tokenHash: hashSessionToken(visitorToken) } }));
+      const repeatedQrAccess = await post(`/api/event-access/${galleryToken}`, {}, guestCookie);
+      assert.equal(repeatedQrAccess.status, 200);
+      assert.equal((await prisma.guest.count({ where: { eventId: event.id, anonymousAccess: true } })), 1);
+      const quotaResponse = await request(`/api/events/${event.id}/visitor/photos/quota`, { headers: { Cookie: guestCookie } });
+      assert.equal(quotaResponse.status, 200, (await json<{ error?: string }>(quotaResponse)).error);
 
       const userRecord = await prisma.user.findUniqueOrThrow({ where: { id: owner.user.id } });
       assert.equal(userRecord.email, ownerEmail);
@@ -207,7 +195,7 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
         sizeBytes: 4,
       }));
       const reservationResponses = await Promise.all(Array.from({ length: 4 }, () => post(
-        "/api/guest/photos/uploads",
+        `/api/events/${eventId}/visitor/photos/uploads`,
         { photos: descriptors },
         guestCookie,
       )));
@@ -225,11 +213,11 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
       const photos = await prisma.photo.findMany({ where: { guestId }, select: { id: true, objectKey: true } });
       assert.equal(photos.length, 30);
       for (const photo of photos) storage.objects.set(photo.objectKey, { body: jpeg, contentType: "image/jpeg" });
-      const completions = await Promise.all(uploads.map(({ id }) => post(`/api/guest/photos/${id}/complete`, {}, guestCookie)));
+      const completions = await Promise.all(uploads.map(({ id }) => post(`/api/events/${eventId}/visitor/photos/${id}/complete`, {}, guestCookie)));
       assert.ok(completions.every(({ status }) => status === 200));
-      assert.equal((await post(`/api/guest/photos/${uploads[0]!.id}/complete`, {}, guestCookie)).status, 200);
+      assert.equal((await post(`/api/events/${eventId}/visitor/photos/${uploads[0]!.id}/complete`, {}, guestCookie)).status, 200);
 
-      const guestGallery = await request("/api/guest/photos", { headers: { Cookie: guestCookie } });
+      const guestGallery = await request(`/api/events/${eventId}/visitor/photos`, { headers: { Cookie: guestCookie } });
       assert.equal(guestGallery.status, 200);
       assert.equal((await json<{ photos: unknown[] }>(guestGallery)).photos.length, 24);
       const ownerGallery = await request(`/api/events/${eventId}/photos?limit=60`, { headers: { Cookie: ownerCookie } });
@@ -237,7 +225,7 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
       assert.equal((await request(`/api/events/${eventId}/photos`, { headers: { Cookie: otherCookie } })).status, 404);
       assert.equal((await request(`/api/gallery/${galleryToken}/photos?limit=60`)).status, 200);
 
-      const invalidReservation = await post("/api/guest/photos/uploads", {
+      const invalidReservation = await post(`/api/events/${eventId}/visitor/photos/uploads`, {
         photos: [{ originalName: "spoofed.jpg", contentType: "image/jpeg", sizeBytes: 4 }],
       }, guestCookie);
       assert.equal(invalidReservation.status, 409);
@@ -250,7 +238,10 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
       assert.equal(hidden.status, 200);
       const cover = await post(`/api/events/${eventId}/photos/${photos[1]!.id}/cover`, {}, ownerCookie);
       assert.equal(cover.status, 200);
-      const visibleForGuest = await request("/api/guest/photos?limit=60", { headers: { Cookie: guestCookie } });
+      const coverImage = await request(`/api/events/${eventId}/cover`, { headers: { Cookie: ownerCookie }, redirect: "manual" });
+      assert.equal(coverImage.status, 302);
+      assert.match(coverImage.headers.get("location") ?? "", /^https:\/\/storage\.test\/read\//);
+      const visibleForGuest = await request(`/api/events/${eventId}/visitor/photos?limit=60`, { headers: { Cookie: guestCookie } });
       assert.equal((await json<{ photos: unknown[] }>(visibleForGuest)).photos.length, 29);
       const ownerIncludingHidden = await request(`/api/events/${eventId}/photos?limit=60&includeHidden=true`, { headers: { Cookie: ownerCookie } });
       assert.equal((await json<{ photos: unknown[] }>(ownerIncludingHidden)).photos.length, 30);
@@ -281,21 +272,21 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
       const counters = await prisma.guest.findUniqueOrThrow({ where: { id: guestId }, select: { reservedPhotoCount: true, acceptedPhotoCount: true } });
       assert.equal(counters.reservedPhotoCount + counters.acceptedPhotoCount, 29);
       assert.equal(storage.objects.has(photos[1]!.objectKey), false);
-      assert.equal((await request(`/api/guest/photos?limit=60`, { headers: { Cookie: guestCookie } }).then((response) => response.json() as Promise<{ photos: unknown[] }>)).photos.length, 29);
+      assert.equal((await request(`/api/events/${eventId}/visitor/photos?limit=60`, { headers: { Cookie: guestCookie } }).then((response) => response.json() as Promise<{ photos: unknown[] }>)).photos.length, 29);
 
-      const badSignatureReservation = await post("/api/guest/photos/uploads", {
+      const badSignatureReservation = await post(`/api/events/${eventId}/visitor/photos/uploads`, {
         photos: [{ originalName: "invalid.jpg", contentType: "image/jpeg", sizeBytes: 4 }],
       }, guestCookie);
       assert.equal(badSignatureReservation.status, 201);
       const badUpload = (await json<{ uploads: Array<{ id: string }> }>(badSignatureReservation)).uploads[0]!;
       const badPhoto = await prisma.photo.findUniqueOrThrow({ where: { id: badUpload.id }, select: { objectKey: true } });
       storage.objects.set(badPhoto.objectKey, { body: new Uint8Array([1, 2, 3, 4]), contentType: "image/jpeg" });
-      assert.equal((await post(`/api/guest/photos/${badUpload.id}/complete`, {}, guestCookie)).status, 422);
+      assert.equal((await post(`/api/events/${eventId}/visitor/photos/${badUpload.id}/complete`, {}, guestCookie)).status, 422);
       assert.equal(storage.objects.has(badPhoto.objectKey), false);
       const afterInvalidUpload = await prisma.guest.findUniqueOrThrow({ where: { id: guestId }, select: { reservedPhotoCount: true, acceptedPhotoCount: true } });
       assert.equal(afterInvalidUpload.reservedPhotoCount + afterInvalidUpload.acceptedPhotoCount, 29);
 
-      const expiringReservation = await post("/api/guest/photos/uploads", {
+      const expiringReservation = await post(`/api/events/${eventId}/visitor/photos/uploads`, {
         photos: [{ originalName: "pending.jpg", contentType: "image/jpeg", sizeBytes: 4 }],
       }, guestCookie);
       const pending = (await json<{ uploads: Array<{ id: string }> }>(expiringReservation)).uploads[0]!;
@@ -309,6 +300,7 @@ test("API acceptance: auth, privacy, concurrent photo quota, gallery and recover
 
       assert.equal((await request(`/api/events/${eventId}/gallery-link`, { method: "DELETE", headers: { Cookie: ownerCookie } })).status, 204);
       assert.equal((await request(`/api/gallery/${galleryToken}/photos`)).status, 404);
+      assert.equal((await request(`/api/events/${eventId}/visitor/photos`, { headers: { Cookie: guestCookie } })).status, 401);
     });
 
     await t.test("password reset uses one-time hashed tokens and invalidates sessions", async () => {

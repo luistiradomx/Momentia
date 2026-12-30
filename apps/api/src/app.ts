@@ -49,9 +49,10 @@ export function createApp(
   });
 
   app.use("/api/auth", createAuthRouter(prisma, secureCookies, appOrigin, passwordRecoveryMailer, rateLimitNamespace));
-  app.use("/api/events", createEventsRouter(prisma, rateLimitNamespace));
   app.use("/api/event-access", createEventAccessRouter(prisma, secureCookies, rateLimitNamespace));
+  // Visitor photo routes must run before the organizer router mounted at /api/events.
   app.use("/api/events/:eventId/visitor/photos", createPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
+  app.use("/api/events", createEventsRouter(prisma, rateLimitNamespace));
   app.use("/api/events", createEventPhotoRouter(prisma, uploadConfig, rateLimitNamespace));
   app.use("/api/events", createGalleryLinkRouter(prisma, appOrigin, galleryTokenEncryptionKey, rateLimitNamespace));
   app.use("/api/gallery", createPublicGalleryRouter(prisma, uploadConfig, rateLimitNamespace));

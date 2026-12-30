@@ -217,6 +217,32 @@ export function createEventPhotoRouter(prisma: PrismaClient, config: PhotoUpload
     return response.status(204).end();
   });
 
+  router.get("/:eventId/cover", eventGalleryLimiter, async (request, response) => {
+    if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
+    const ownerId = response.locals.organizer.id as string;
+    const event = await prisma.event.findFirst({
+      where: { id: request.params.eventId, ownerId, deletedAt: null },
+      select: { id: true, eventDate: true, coverPhotoId: true },
+    });
+    if (!event) return response.status(404).json({ error: "EVENT_NOT_FOUND" });
+    if (!isEventAccessOpen(event.eventDate)) {
+      return response.status(423).json({ error: "EVENT_NOT_OPEN", opensOn: eventOpeningDate(event.eventDate) });
+    }
+    if (!event.coverPhotoId) return response.status(404).json({ error: "PHOTO_NOT_FOUND" });
+    const cover = await prisma.photo.findFirst({
+      where: { id: event.coverPhotoId, eventId: event.id, status: "READY", deletedAt: null, hiddenAt: null },
+      select: { objectKey: true },
+    });
+    if (!cover) return response.status(404).json({ error: "PHOTO_NOT_FOUND" });
+    try {
+      const url = await config.storage.createReadUrl(cover.objectKey, config.readUrlTtlSeconds);
+      response.setHeader("Cache-Control", "private, no-store");
+      return response.redirect(302, url);
+    } catch {
+      return response.status(503).json({ error: "PHOTO_STORAGE_UNAVAILABLE" });
+    }
+  });
+
   router.get("/:eventId/photos", eventGalleryLimiter, async (request, response) => {
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
     const ownerId = response.locals.organizer.id as string;

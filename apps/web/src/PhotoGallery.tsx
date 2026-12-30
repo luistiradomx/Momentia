@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 
 type PhotoItem = {
   id: string;
@@ -118,15 +119,14 @@ export function PhotoGallery({
   }, [selectedPhoto, selectedIndex, photos]);
 
   return (
-    <section className="mt-7" aria-labelledby="photo-gallery-title">
-      <div className="flex items-end justify-between gap-3 border-b border-stone-200 pb-4">
+    <section className="photo-gallery" aria-labelledby="photo-gallery-title">
+      <div className="photo-gallery-header">
         <div>
-          <p className="text-xs font-semibold tracking-[0.18em] text-rose-700 uppercase">Momentia · Álbum</p>
-          <h2 id="photo-gallery-title" className="mt-1 text-xl font-semibold tracking-tight text-stone-900">{title}</h2>
-          {!loading && !error && <p className="mt-1 text-sm text-stone-500">{photos.length}{nextCursor ? "+" : ""} {photos.length === 1 && !nextCursor ? "foto" : "fotos"}</p>}
+          <p className="eyebrow">Momentia · Álbum</p>
+          <h2 id="photo-gallery-title">{title}</h2>
+          {!loading && !error && <p className="photo-count">{photos.length}{nextCursor ? "+" : ""} {photos.length === 1 && !nextCursor ? "foto" : "fotos"}</p>}
         </div>
-        <button
-          className="rounded-full border border-stone-300 bg-white px-3.5 py-2 text-sm font-semibold text-stone-700 transition hover:border-stone-400 hover:bg-stone-50 disabled:opacity-60"
+        <button className="button-secondary refresh-gallery"
           type="button"
           onClick={() => void loadPage(null, false)}
           disabled={loading || loadingMore}
@@ -135,21 +135,21 @@ export function PhotoGallery({
         </button>
       </div>
 
-      {manager && <p className="mt-3 text-xs leading-5 text-stone-500">Las fotos ocultas solo aparecen en tu vista. Al borrar una foto se libera un espacio de carga.</p>}
-      {error && <p className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{error}</p>}
-      {actionError && <p className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{actionError}</p>}
-      {loading && <p className="mt-5 text-sm text-stone-600" role="status">Cargando fotos…</p>}
+      {manager && <p className="gallery-manager-hint">Las fotos ocultas solo aparecen en tu vista. Al borrar una foto se libera un espacio de carga.</p>}
+      {error && <p className="status-box status-error" role="alert">{error}</p>}
+      {actionError && <p className="status-box status-error" role="alert">{actionError}</p>}
+      {loading && <div className="gallery-loading" role="status"><span className="loading-mark"><Icon name="image" size={18} /></span>Cargando fotos…</div>}
       {!loading && !error && photos.length === 0 && (
-        <div className="mt-5 rounded-3xl border border-dashed border-stone-300 bg-stone-50 px-5 py-12 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-white text-xl shadow-sm" aria-hidden="true">✦</span>
-          <p className="mt-3 font-semibold text-stone-900">Aquí empiezan los recuerdos</p>
-          <p className="mt-1 text-sm text-stone-600">Las fotos compartidas aparecerán en este álbum.</p>
+        <div className="gallery-empty">
+          <span className="gallery-empty-icon" aria-hidden="true">✦</span>
+          <h3>Aquí empiezan los recuerdos</h3>
+          <p>Las fotos compartidas aparecerán en este álbum.</p>
         </div>
       )}
       {photos.length > 0 && (
-        <ul className="mt-4 grid grid-cols-3 gap-1 sm:gap-2 lg:grid-cols-4">
+        <ul className="photo-grid">
           {photos.map((photo) => (
-            <li key={photo.id} className="relative aspect-square overflow-hidden bg-stone-100">
+            <li key={photo.id} className="photo-grid-item">
               <button
                 className="group block size-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-rose-600"
                 type="button"
@@ -175,7 +175,7 @@ export function PhotoGallery({
       )}
       {nextCursor && !error && (
         <button
-          className="mt-4 w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 text-sm font-semibold text-stone-700 transition hover:bg-stone-50 disabled:opacity-60"
+          className="button-secondary load-more-photos"
           type="button"
           onClick={() => void loadPage(nextCursor, true)}
           disabled={loadingMore}
@@ -198,7 +198,7 @@ export function PhotoGallery({
             if (start !== null && end !== undefined && Math.abs(end - start) > 55) moveSelection(end < start ? 1 : -1);
           }}
         >
-          <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent px-4 py-4 sm:px-6">
+          <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-black/55 px-4 py-4 sm:px-6">
             <div className="min-w-0 pr-4">
               <p className="text-sm font-semibold">{selectedIndex + 1} / {photos.length}{nextCursor ? "+" : ""}</p>
               <p className="mt-0.5 truncate text-xs text-white/70">{uploadedLabel(selectedPhoto.uploadedAt)}</p>
@@ -226,7 +226,7 @@ export function PhotoGallery({
             aria-label="Siguiente foto"
           >›</button>
 
-          <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/60 to-transparent px-4 pt-10 pb-5 sm:px-6 sm:pb-6">
+          <div className="absolute inset-x-0 bottom-0 z-10 bg-black/75 px-4 pt-5 pb-5 sm:px-6 sm:pb-6">
             <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{selectedPhoto.originalName}</p>
