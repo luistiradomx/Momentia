@@ -159,9 +159,12 @@ export function createWeddingInvitationRouter(
     const groups = await prisma.invitationGroup.findMany({
       where: { eventId },
       orderBy: [{ familyName: "asc" }, { createdAt: "asc" }],
-      select: groupSelect,
+      select: { ...groupSelect, tokenEncrypted: true },
     });
-    return response.status(200).json({ groups });
+    return response.status(200).json({
+      groups: groups.map(({ tokenEncrypted, ...group }) => ({ ...group, linkStored: Boolean(tokenEncrypted) })),
+      qrRecoveryReady: Boolean(encryptionKey),
+    });
   });
 
   router.get("/events/:eventId/wedding-invitation/groups/:groupId/link", requireOrganizer(prisma), async (request, response) => {
@@ -178,10 +181,10 @@ export function createWeddingInvitationRouter(
     if (!encryptionKey) return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
     try {
       const token = decryptShareToken(group.tokenEncrypted, encryptionKey);
-      if (hashSessionToken(token) !== group.tokenHash) return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
+      if (hashSessionToken(token) !== group.tokenHash) return response.status(409).json({ error: "INVITATION_LINK_KEY_MISMATCH" });
       return response.status(200).json({ invitationUrl: groupInvitationUrl(appOrigin, token) });
     } catch {
-      return response.status(503).json({ error: "GALLERY_LINK_RECOVERY_NOT_CONFIGURED" });
+      return response.status(409).json({ error: "INVITATION_LINK_KEY_MISMATCH" });
     }
   });
 

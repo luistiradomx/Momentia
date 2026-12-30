@@ -29,6 +29,7 @@ type FamilyGroup = {
   rsvpNote: string | null;
   respondedAt: string | null;
   revokedAt: string | null;
+  linkStored: boolean;
   guests: Array<{
     id: string;
     displayName: string;
@@ -97,9 +98,10 @@ function messageFor(code: string): string {
     ATTENDING_COUNT_EXCEEDS_INVITED: "La cantidad de asistentes no puede superar las personas invitadas.",
     WEDDING_INVITATION_NOT_FOUND: "Esta invitación ya no está disponible.",
     WEDDING_SETTINGS_REQUIRED: "Guarda primero los datos de la invitación de boda.",
-    INVITATION_LINK_RECOVERY_REQUIRED: "Pega el enlace familiar que ya compartiste para mostrarlo otra vez sin renovarlo.",
+    INVITATION_LINK_RECOVERY_REQUIRED: "Este QR se creó antes del guardado seguro. Puedes recuperar el mismo si tienes su enlace o renovarlo para guardar uno nuevo.",
     INVITATION_LINK_RECOVERY_INVALID: "Ese enlace no corresponde a la página activa de esta familia.",
-    GALLERY_LINK_RECOVERY_NOT_CONFIGURED: "No se configuró la clave para guardar y recuperar enlaces QR activos.",
+    GALLERY_LINK_RECOVERY_NOT_CONFIGURED: "No se puede guardar ni recuperar el QR porque falta GALLERY_TOKEN_ENCRYPTION_KEY en la API. Configúrala, mantenla estable y reinicia la API.",
+    INVITATION_LINK_KEY_MISMATCH: "No se pudo leer el QR guardado. Restaura la clave GALLERY_TOKEN_ENCRYPTION_KEY usada antes; si ya no la tienes, renueva la invitación para crear un QR nuevo.",
   };
   return messages[code] ?? "No se pudo completar la solicitud. Inténtalo de nuevo.";
 }
@@ -138,6 +140,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
   const [settings, setSettings] = useState<WeddingSettingsDraft>(() => emptySettings(eventName));
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [groups, setGroups] = useState<FamilyGroup[]>([]);
+  const [qrRecoveryReady, setQrRecoveryReady] = useState<boolean | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
   const [creatingGroup, setCreatingGroup] = useState(false);
@@ -158,15 +161,16 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
   const base = `/api/events/${encodeURIComponent(eventId)}/wedding-invitation`;
 
   async function loadGroups() {
-    const result = await request<{ groups: FamilyGroup[] }>(`${base}/groups`);
+    const result = await request<{ groups: FamilyGroup[]; qrRecoveryReady: boolean }>(`${base}/groups`);
     setGroups(result.groups);
+    setQrRecoveryReady(result.qrRecoveryReady);
   }
 
   useEffect(() => {
     let current = true;
     void Promise.all([
       request<{ settings: (WeddingSettings & { rsvpDeadline: string | null }) | null }>(`${base}/settings`),
-      request<{ groups: FamilyGroup[] }>(`${base}/groups`),
+      request<{ groups: FamilyGroup[]; qrRecoveryReady: boolean }>(`${base}/groups`),
     ]).then(([settingsResult, groupsResult]) => {
       if (!current) return;
       setSettings(settingsResult.settings ? {
@@ -175,6 +179,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
       } : emptySettings(eventName));
       setSettingsSaved(Boolean(settingsResult.settings));
       setGroups(groupsResult.groups);
+      setQrRecoveryReady(groupsResult.qrRecoveryReady);
     }).catch((caught: unknown) => {
       if (current) setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     }).finally(() => { if (current) setInitialLoading(false); });
@@ -245,12 +250,20 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
 
   async function rotateFamilyInvitation(group: FamilyGroup) {
     setError(null);
-    if (!window.confirm(`El enlace público anterior de ${group.familyName} dejará de funcionar. ¿Generamos uno nuevo?`)) return;
+    setNotice(null);
+    const confirmation = group.revokedAt
+      ? `Reactivaremos la invitación de ${group.familyName} con un QR nuevo. ¿Continuar?`
+      : `El QR actual de ${group.familyName} dejará de funcionar y generaremos otro. ¿Continuar?`;
+    if (!window.confirm(confirmation)) return;
     try {
       const result = await request<{ invitationUrl: string }>(`${base}/groups/${encodeURIComponent(group.id)}/rotate`, { method: "POST" });
       setRotatedFamilyUrl({ groupId: group.id, url: result.invitationUrl });
       setFamilyRecoveryId(null);
+      setFamilyRecoveryUrl("");
       await loadGroups();
+      setNotice(group.revokedAt
+        ? `La invitación de ${group.familyName} está activa otra vez. Descarga o comparte el QR nuevo.`
+        : `Se renovó el QR de ${group.familyName}. El anterior dejó de funcionar.`);
     } catch (caught) {
       setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
     }
@@ -262,10 +275,11 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
       const result = await request<{ invitationUrl: string }>(`${base}/groups/${encodeURIComponent(group.id)}/link`);
       setRotatedFamilyUrl({ groupId: group.id, url: result.invitationUrl });
       setFamilyRecoveryId(null);
+      setNotice(`Se mostró el QR vigente de ${group.familyName}. Puedes descargarlo o compartirlo; no se renovó.`);
     } catch (caught) {
       if (caught instanceof Error && caught.message === "INVITATION_LINK_RECOVERY_REQUIRED") {
         setFamilyRecoveryId(group.id);
-        setError(messageFor(caught.message));
+        setNotice(messageFor(caught.message));
       } else {
         setError(messageFor(caught instanceof Error ? caught.message : "REQUEST_FAILED"));
       }
@@ -408,6 +422,7 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
 
       {error && <p className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{error}</p>}
       {notice && <p className="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{notice}</p>}
+      {qrRecoveryReady === false && <p className="qr-key-warning mt-4" role="alert"><strong>Falta configurar el respaldo de QR.</strong> La API necesita `GALLERY_TOKEN_ENCRYPTION_KEY` para guardar, renovar y volver a mostrar invitaciones. Configúrala en el entorno de la API, mantenla estable y reinicia el servidor.</p>}
 
       <form className="mt-5 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7" onSubmit={saveSettings}>
         <div>
@@ -480,22 +495,24 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
           {groups.map((group) => <li key={group.id} className="wedding-family-card rounded-3xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="wedding-family-layout">
               <div className="wedding-family-main min-w-0">
-                <div className="flex flex-wrap items-center gap-2"><h5 className="font-semibold text-stone-900">{group.familyName}</h5><RsvpPill status={group.rsvpStatus} revoked={Boolean(group.revokedAt)} /></div>
+                <div className="flex flex-wrap items-center gap-2"><h5 className="font-semibold text-stone-900">{group.familyName}</h5><RsvpPill status={group.rsvpStatus} revoked={Boolean(group.revokedAt)} /><FamilyQrState saved={group.linkStored} revoked={Boolean(group.revokedAt)} /></div>
                 <p className="mt-1 text-sm text-stone-600">{group.guests.filter((guest) => !guest.revokedAt).length} {group.guests.filter((guest) => !guest.revokedAt).length === 1 ? "persona invitada" : "personas invitadas"}{group.rsvpStatus === "ATTENDING" ? ` · ${group.attendingCount ?? 0} asistirán` : ""}</p>
                 {(group.contactName || group.contactPhone || group.contactEmail) && <p className="mt-1 break-words text-xs text-stone-500">{[group.contactName, group.contactPhone, group.contactEmail].filter(Boolean).join(" · ")}</p>}
                 <ul className="mt-3 flex flex-wrap gap-1.5">{group.guests.filter((guest) => !guest.revokedAt).map((guest) => <li key={guest.id} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">{guest.displayName}</li>)}</ul>
               </div>
               <div className="wedding-family-actions">
                 <button className="rounded-xl border border-[#b68a70] px-3 py-2 text-xs font-semibold text-[#73363b] hover:bg-[#faf7f1]" type="button" onClick={() => toggleEditingGroup(group)}>{editingGroupId === group.id ? "Cerrar edición" : "Editar familia"}</button>
-                {!group.revokedAt && <button className="rounded-xl border border-[#176b4d] px-3 py-2 text-xs font-semibold text-[#176b4d] hover:bg-emerald-50" type="button" onClick={() => void shareFamilyInvitation(group)}>Compartir invitación</button>}
-                <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50" type="button" onClick={() => void rotateFamilyInvitation(group)}>{group.revokedAt ? "Reactivar página" : "Renovar enlace familiar"}</button>
+                {!group.revokedAt && <button className="rounded-xl border border-[#176b4d] px-3 py-2 text-xs font-semibold text-[#176b4d] hover:bg-emerald-50" type="button" onClick={() => void shareFamilyInvitation(group)}>{group.linkStored ? "Ver QR guardado" : "Recuperar QR"}</button>}
+                <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50" type="button" onClick={() => void rotateFamilyInvitation(group)}>{group.revokedAt ? "Reactivar con QR nuevo" : "Renovar QR"}</button>
                 {!group.revokedAt && <button className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50" type="button" onClick={() => void revokeFamily(group)}>Revocar página</button>}
               </div>
             </div>
-            {familyRecoveryId === group.id && <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(event) => void recoverFamilyInvitation(event, group)}>
+            {familyRecoveryId === group.id && <form className="family-recovery-form mt-4" onSubmit={(event) => void recoverFamilyInvitation(event, group)}>
+              <p>Si aún tienes el enlace anterior, pégalo para conservar exactamente el mismo QR. Si no, renueva la invitación: se creará un QR nuevo y el anterior dejará de funcionar.</p>
               <label className="sr-only" htmlFor={`recover-family-link-${group.id}`}>Enlace familiar que ya compartiste</label>
               <input id={`recover-family-link-${group.id}`} className="min-w-0 flex-1 rounded-xl border border-stone-300 px-3 py-3 text-sm" type="url" required value={familyRecoveryUrl} onChange={(event) => setFamilyRecoveryUrl(event.target.value)} placeholder="Pega el enlace original de esta familia" />
-              <button className="rounded-xl border border-stone-300 px-4 py-3 text-sm font-medium text-stone-700 hover:bg-stone-50" type="submit">Recuperar enlace actual</button>
+              <button className="rounded-xl border border-stone-400 bg-white px-4 py-3 text-sm font-semibold text-[#24466f] hover:bg-[#edf2f8]" type="submit">Guardar este QR</button>
+              <button className="family-renew-fallback rounded-xl bg-[#24466f] px-4 py-3 text-sm font-semibold text-white hover:bg-[#173657]" type="button" onClick={() => void rotateFamilyInvitation(group)}>Crear QR nuevo</button>
             </form>}
             {editingGroupId === group.id && editDraft && <form className="mt-4 rounded-2xl border border-[#eadfd3] bg-[#faf7f1] p-4 sm:p-5" onSubmit={(event) => void saveFamilyGroup(event, group.id)}>
               <div>
@@ -567,6 +584,11 @@ function RsvpPill({ status, revoked }: { status: FamilyGroup["rsvpStatus"]; revo
   const label = revoked ? "Página revocada" : status === "ATTENDING" ? "Confirmada" : status === "DECLINED" ? "No asistirán" : "Pendiente";
   const color = revoked || status === "DECLINED" ? "bg-stone-100 text-stone-600" : status === "ATTENDING" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800";
   return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${color}`}>{label}</span>;
+}
+
+function FamilyQrState({ saved, revoked }: { saved: boolean; revoked: boolean }) {
+  const label = revoked ? "QR revocado" : saved ? "QR guardado" : "QR sin respaldo";
+  return <span className={`family-qr-state ${revoked ? "revoked" : saved ? "saved" : "needs-save"}`}>{label}</span>;
 }
 
 export function PublicWeddingInvitation({ token }: { token: string }) {

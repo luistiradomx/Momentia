@@ -268,6 +268,16 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .wedding-manager .wedding-family-actions > button.border-rose-200:hover { background: #fbf0f3; }
 .wedding-manager .wedding-family-actions > button.border-\[\#176b4d\] { border-color: #3d765e; color: #24583f; }
 .wedding-manager .wedding-family-actions > button.border-\[\#176b4d\]:hover { background: #eff7f2; }
+.wedding-manager .family-qr-state { display: inline-flex; min-height: 25px; align-items: center; border: 1px solid transparent; border-radius: 7px; padding: 3px 8px; font-size: 10px; font-weight: 750; }
+.wedding-manager .family-qr-state.saved { border-color: #a8cfb8; background: #eaf5ee; color: #1c5f3d; }
+.wedding-manager .family-qr-state.needs-save { border-color: #e0c47d; background: #fff7de; color: #704b05; }
+.wedding-manager .family-qr-state.revoked { border-color: #dfbbc3; background: #fbf0f3; color: #8b3045; }
+.wedding-manager .family-recovery-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; border: 1px solid #d4deea; border-radius: 10px; background: #f5f8fb; padding: 14px; }
+.wedding-manager .family-recovery-form > p { grid-column: 1 / -1; margin: 0 0 3px; color: #445a74; font-size: 12px; line-height: 1.55; }
+.wedding-manager .family-recovery-form > input { grid-column: 1 / -1; min-width: 0; }
+.wedding-manager .family-recovery-form > button { min-width: 0; white-space: normal; }
+.wedding-manager .qr-key-warning { border: 1px solid #d6a8b3; border-radius: 10px; background: #fff3f5; padding: 13px 15px; color: #7e293e; font-size: 13px; line-height: 1.55; }
+.wedding-manager .qr-key-warning strong { color: #692034; }
 
 @container (max-width: 720px) {
   .event-grid.single-event .event-card { display: block; }
