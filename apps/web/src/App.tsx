@@ -88,6 +88,16 @@ export default function App() {
   const [galleryLink, setGalleryLink] = useState<{ eventId: string; url: string } | null>(null);
   const [weddingEventId, setWeddingEventId] = useState<string | null>(null);
   const [weddingInvitationToken, setWeddingInvitationToken] = useState<string | null>(null);
+  const activeWorkspaceRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (galleryEventId || weddingEventId) {
+      activeWorkspaceRef.current?.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        block: "start",
+      });
+    }
+  }, [galleryEventId, weddingEventId]);
 
   async function loadEvents() {
     setEventsLoadFailed(false);
@@ -443,12 +453,32 @@ export default function App() {
               {events.map((item) => <li key={item.id} className="event-grid-item"><article className="event-card">
                 {editingId === item.id ? <div className="event-edit-body"><div className="card-edit-heading"><div><p className="eyebrow">Datos del evento</p><h3>Editar evento</h3></div><button className="icon-button" type="button" onClick={() => setEditingId(null)} aria-label="Cerrar edición"><Icon name="close" /></button></div><EventForm key={item.id} initial={item} onSubmit={(input) => updateEvent(item.id, input)} onCancel={() => setEditingId(null)} submitLabel="Guardar cambios" /></div> : <>
                   <div className="event-cover"><EventCover event={item} /><span className={`event-status ${item.photoAccessOpen ? "is-open" : "is-locked"}`}><span className="status-dot" />{item.photoAccessOpen ? "Álbum abierto" : `Abre ${formatShortDate(item.eventDate)}`}</span><details className="event-menu"><summary aria-label={`Opciones de ${item.name}`}><Icon name="more" size={19} /></summary><div className="event-menu-popover"><button className="archive-action" type="button" onClick={() => void deleteEvent(item)}>Archivar evento</button></div></details></div>
-                  <div className="event-card-body"><div className="event-date-line"><Icon name="calendar" size={15} /><span>{formatDate(item.eventDate)}</span></div><h3>{item.name}</h3><p className="card-qr-state"><Icon name="qr" size={15} />{item.galleryLinkActive ? "QR activo" : "Todavía sin QR"}</p><div className="event-card-actions"><button className={`card-action ${galleryEventId === item.id ? "selected" : ""}`} type="button" onClick={() => toggleEventGallery(item.id)}><Icon name="image" size={17} /><span>{galleryEventId === item.id ? "Cerrar álbum" : "Álbum y QR"}</span></button><button className={`card-action ${weddingEventId === item.id ? "selected" : ""}`} type="button" onClick={() => toggleWeddingManager(item.id)}><Icon name="users" size={17} /><span>{weddingEventId === item.id ? "Cerrar invitación" : "Invitación"}</span></button><button className="card-action" type="button" onClick={() => setEditingId(item.id)}><Icon name="edit" size={16} /><span>Editar</span></button></div></div>
+                  <div className="event-card-body"><div className="event-date-line"><Icon name="calendar" size={15} /><span>{formatDate(item.eventDate)}</span></div><h3>{item.name}</h3><p className="card-qr-state"><Icon name="qr" size={15} />{item.galleryLinkActive ? "QR activo" : "Todavía sin QR"}</p><div className="event-card-actions"><button className={`card-action ${galleryEventId === item.id ? "selected" : ""}`} type="button" aria-pressed={galleryEventId === item.id} onClick={() => toggleEventGallery(item.id)}><Icon name="image" size={17} /><span>{galleryEventId === item.id ? "Cerrar álbum" : "Álbum y QR"}</span></button><button className={`card-action ${weddingEventId === item.id ? "selected" : ""}`} type="button" aria-pressed={weddingEventId === item.id} onClick={() => toggleWeddingManager(item.id)}><Icon name="users" size={17} /><span>{weddingEventId === item.id ? "Cerrar invitación" : "Invitación"}</span></button><button className="card-action" type="button" onClick={() => { setGalleryEventId(null); setWeddingEventId(null); setEditingId(item.id); }}><Icon name="edit" size={16} /><span>Editar</span></button></div></div>
                 </>}
-                {weddingEventId === item.id && <div className="event-card-panel wedding-manager"><Suspense fallback={<p className="gallery-loading" role="status">Preparando invitaciones…</p>}><WeddingInvitationManager eventId={item.id} eventName={item.name} key={`wedding-${item.id}`} /></Suspense></div>}
-                {galleryEventId === item.id && <div className="event-card-panel album-manager"><GalleryLinkManager eventId={item.id} eventName={item.name} active={item.galleryLinkActive} url={galleryLink?.eventId === item.id ? galleryLink.url : null} onCreate={() => createGalleryLink(item.id)} onRevoke={() => revokeGalleryLink(item.id)} /><div className="panel-divider" /><PhotoUploader eventId={item.id} owner onUploaded={() => setGalleryRevision((current) => current + 1)} />{item.photoAccessOpen ? <><div className="album-admin-heading"><div><h4>Administrar álbum</h4><p>Elige la portada, oculta o elimina fotos.</p></div><button className="button-secondary download-button" type="button" onClick={() => downloadAlbum(item.id)}><Icon name="download" size={16} />Descargar ZIP</button></div><Suspense fallback={<p className="gallery-loading" role="status">Preparando la galería…</p>}><PhotoGallery key={`${item.id}-${galleryRevision}`} endpoint={`/api/events/${encodeURIComponent(item.id)}/photos`} title="Fotos del evento" manager={{ coverPhotoId: item.coverPhotoId, onSetCover: (photoId) => setCoverPhoto(item.id, photoId), onSetHidden: (photoId, hidden) => setPhotoHidden(item.id, photoId, hidden), onDelete: (photoId) => deletePhoto(item.id, photoId) }} /></Suspense></> : <div className="locked-album-note" role="status"><span><Icon name="lock" size={17} /></span><p><strong>El álbum se abre el {formatDate(item.eventDate)}.</strong> Puedes agregar tus fotos ahora. La galería, moderación y descarga estarán disponibles cuando llegue la fecha.</p></div>}</div>}
               </article></li>)}
             </ul>}
+            {events.find((item) => item.id === galleryEventId || item.id === weddingEventId) && (() => {
+              const activeEvent = events.find((item) => item.id === galleryEventId || item.id === weddingEventId)!;
+              const showingGallery = galleryEventId === activeEvent.id;
+              return <section ref={activeWorkspaceRef} className="event-workspace" aria-label={`Administrar ${activeEvent.name}`}>
+                <div className="workspace-heading">
+                  <div className="workspace-title"><p className="eyebrow">Administrar evento</p><h2>{activeEvent.name}</h2><p>{showingGallery ? "Controla el acceso, las fotos y la descarga del álbum." : "Edita la invitación y administra la lista de familias."}</p></div>
+                  <div className="workspace-heading-actions">
+                    <div className="workspace-tabs" role="group" aria-label="Secciones del evento">
+                      <button type="button" className={showingGallery ? "active" : ""} aria-pressed={showingGallery} onClick={() => { setGalleryEventId(activeEvent.id); setWeddingEventId(null); }}><Icon name="image" size={16} />Álbum y QR</button>
+                      <button type="button" className={!showingGallery ? "active" : ""} aria-pressed={!showingGallery} onClick={() => { setWeddingEventId(activeEvent.id); setGalleryEventId(null); }}><Icon name="users" size={16} />Invitación</button>
+                    </div>
+                    <button className="button-secondary workspace-close" type="button" onClick={() => { setGalleryEventId(null); setWeddingEventId(null); }}>Cerrar</button>
+                  </div>
+                </div>
+                {showingGallery ? <div className="workspace-body album-manager">
+                  <GalleryLinkManager eventId={activeEvent.id} eventName={activeEvent.name} active={activeEvent.galleryLinkActive} url={galleryLink?.eventId === activeEvent.id ? galleryLink.url : null} onCreate={() => createGalleryLink(activeEvent.id)} onRevoke={() => revokeGalleryLink(activeEvent.id)} />
+                  <div className="panel-divider" />
+                  <PhotoUploader eventId={activeEvent.id} owner onUploaded={() => setGalleryRevision((current) => current + 1)} />
+                  {activeEvent.photoAccessOpen ? <><div className="album-admin-heading"><div><h4>Administrar álbum</h4><p>Elige la portada, oculta o elimina fotos.</p></div><button className="button-secondary download-button" type="button" onClick={() => downloadAlbum(activeEvent.id)}><Icon name="download" size={16} />Descargar ZIP</button></div><Suspense fallback={<p className="gallery-loading" role="status">Preparando la galería…</p>}><PhotoGallery key={`${activeEvent.id}-${galleryRevision}`} endpoint={`/api/events/${encodeURIComponent(activeEvent.id)}/photos`} title="Fotos del evento" manager={{ coverPhotoId: activeEvent.coverPhotoId, onSetCover: (photoId) => setCoverPhoto(activeEvent.id, photoId), onSetHidden: (photoId, hidden) => setPhotoHidden(activeEvent.id, photoId, hidden), onDelete: (photoId) => deletePhoto(activeEvent.id, photoId) }} /></Suspense></> : <div className="locked-album-note" role="status"><span><Icon name="lock" size={17} /></span><p><strong>El álbum se abre el {formatDate(activeEvent.eventDate)}.</strong> Puedes agregar tus fotos ahora. La galería, moderación y descarga estarán disponibles cuando llegue la fecha.</p></div>}
+                </div> : <div className="workspace-body wedding-manager"><Suspense fallback={<p className="gallery-loading" role="status">Preparando invitaciones…</p>}><WeddingInvitationManager eventId={activeEvent.id} eventName={activeEvent.name} key={`wedding-${activeEvent.id}`} /></Suspense></div>}
+              </section>;
+            })()}
           </section>
         </div>
       </div>

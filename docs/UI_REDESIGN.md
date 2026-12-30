@@ -2,7 +2,7 @@
 
 ## Dirección visual
 
-- Fondo `#F3F5F8`, superficies blancas, texto `#263449`, secundario `#64748B`, primario `#344762`, bordes `#E2E6EC` y selección `#E9EDF5`.
+- Fondo `#EEF2F6`, superficies blancas, texto `#1F2D40`, secundario `#52647B`, primario `#24466F`, bordes `#D5DDE7` y selección `#E3EAF4`.
 - Manrope como tipografía principal con una pila de sistema como respaldo.
 - Bordes finos, radios moderados, sombras casi imperceptibles y acciones de altura compacta.
 - Iconos SVG propios y reutilizables en `apps/web/src/Icon.tsx`; no se agregó dependencia de iconos.
@@ -10,23 +10,23 @@
 
 ## Componentes y decisiones
 
-- `App.tsx`: pantalla de acceso, shell responsive del organizador, tarjetas de evento, estado vacío y estado de error al cargar eventos.
+- `App.tsx`: pantalla de acceso, shell responsive del organizador, tarjetas adaptables, estado vacío/error y espacio de administración separado del listado.
 - `PhotoUploader`: acciones de cámara y selector de archivos en un área compacta, con cuota, progreso, error y confirmación visibles.
 - `GalleryLinkManager`: estado legible del QR, QR vigente, copia, prueba y WhatsApp.
 - `PhotoGallery.tsx`: cuadrícula adaptable, estado vacío/carga/error, moderación y visor de foto.
-- `WeddingInvitations.tsx`: el administrador familiar hereda la paleta y los campos del espacio. El diseño e imagen de la invitación pública no se alteraron.
+- `WeddingInvitations.tsx`: el administrador familiar hereda la paleta y organiza familias en tarjetas que pueden cambiar de columna sin comprimir sus acciones. El diseño e imagen de la invitación pública no se alteraron.
 - `event-photos.ts`: `GET /api/events/:eventId/cover` entrega una redirección temporal a la portada firmada. Comprueba pertenencia, estado de foto y fecha de apertura. El organizador tampoco recibe la portada antes de la fecha del evento.
 - `app.ts`: las rutas públicas de fotos por QR se montan antes del router protegido de organización. Así la comprobación de sesión del organizador no intercepta solicitudes de invitados.
 - `acceptance.test.ts`: los flujos antiguos de sesión individual fueron alineados al QR único por evento; el test de carga comprueba las reservas simultáneas, el visor y la URL firmada de portada.
-- La navegación lateral solo muestra Eventos porque es la única sección superior disponible. Invitaciones y Álbum/QR se administran desde cada tarjeta. Archivar vive en el menú contextual; el producto todavía no tiene una lista de archivo.
+- La navegación lateral solo muestra Eventos porque es la única sección superior disponible. Las tarjetas se mantienen compactas; al abrir Álbum/QR o Invitación, la administración aparece en un panel ancho fuera de la tarjeta. Archivar vive en el menú contextual; el producto todavía no tiene una lista de archivo.
 - No se añadieron campos, contadores ni estadísticas que no devuelva la API.
 
 ## Responsive
 
 - Menos de 768 px: cabecera móvil, una tarjeta por fila, controles cómodos al tacto y campos en una sola columna.
-- Desde 768 px: navegación lateral y dos tarjetas por fila.
-- Desde 1320 px: hasta tres tarjetas por fila.
-- Una sola tarjeta conserva ancho limitado para no ocupar toda la pantalla.
+- La cuadrícula de eventos usa columnas automáticas según el espacio disponible. Con un solo evento, la tarjeta ocupa el ancho disponible y presenta portada y datos lado a lado en pantallas amplias; se apila cuando su contenedor es estrecho.
+- El panel de administración ocupa el ancho del área de contenido y mantiene sus propias pestañas para Álbum/QR e Invitación.
+- Las acciones de familias fluyen debajo de los datos cuando el ancho no permite ponerlas al costado.
 - El álbum muestra dos columnas en móvil, tres desde 768 px y cuatro desde 1320 px.
 - El acceso conserva el formulario único en móvil y usa una composición en dos paneles en escritorio.
 

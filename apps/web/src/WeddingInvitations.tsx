@@ -476,16 +476,16 @@ export function WeddingInvitationManager({ eventId, eventName }: { eventId: stri
           <div><h4 className="font-semibold text-stone-900">Familias invitadas</h4><p className="mt-1 text-sm text-stone-500">La lista y el RSVP se actualizan cuando cada familia responde.</p></div>
           <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700">{groups.length}</span>
         </div>
-        {groups.length === 0 ? <p className="mt-4 rounded-2xl border border-dashed border-stone-300 px-4 py-8 text-center text-sm text-stone-500">Aún no agregas familias para este evento.</p> : <ul className="mt-4 space-y-3">
-          {groups.map((group) => <li key={group.id} className="rounded-3xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
+        {groups.length === 0 ? <p className="mt-4 rounded-2xl border border-dashed border-stone-300 px-4 py-8 text-center text-sm text-stone-500">Aún no agregas familias para este evento.</p> : <ul className="wedding-family-list mt-4">
+          {groups.map((group) => <li key={group.id} className="wedding-family-card rounded-3xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="wedding-family-layout">
+              <div className="wedding-family-main min-w-0">
                 <div className="flex flex-wrap items-center gap-2"><h5 className="font-semibold text-stone-900">{group.familyName}</h5><RsvpPill status={group.rsvpStatus} revoked={Boolean(group.revokedAt)} /></div>
                 <p className="mt-1 text-sm text-stone-600">{group.guests.filter((guest) => !guest.revokedAt).length} {group.guests.filter((guest) => !guest.revokedAt).length === 1 ? "persona invitada" : "personas invitadas"}{group.rsvpStatus === "ATTENDING" ? ` · ${group.attendingCount ?? 0} asistirán` : ""}</p>
                 {(group.contactName || group.contactPhone || group.contactEmail) && <p className="mt-1 break-words text-xs text-stone-500">{[group.contactName, group.contactPhone, group.contactEmail].filter(Boolean).join(" · ")}</p>}
                 <ul className="mt-3 flex flex-wrap gap-1.5">{group.guests.filter((guest) => !guest.revokedAt).map((guest) => <li key={guest.id} className="rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-700">{guest.displayName}</li>)}</ul>
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
+              <div className="wedding-family-actions">
                 <button className="rounded-xl border border-[#b68a70] px-3 py-2 text-xs font-semibold text-[#73363b] hover:bg-[#faf7f1]" type="button" onClick={() => toggleEditingGroup(group)}>{editingGroupId === group.id ? "Cerrar edición" : "Editar familia"}</button>
                 {!group.revokedAt && <button className="rounded-xl border border-[#176b4d] px-3 py-2 text-xs font-semibold text-[#176b4d] hover:bg-emerald-50" type="button" onClick={() => void shareFamilyInvitation(group)}>Compartir invitación</button>}
                 <button className="rounded-xl border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50" type="button" onClick={() => void rotateFamilyInvitation(group)}>{group.revokedAt ? "Reactivar página" : "Renovar enlace familiar"}</button>
