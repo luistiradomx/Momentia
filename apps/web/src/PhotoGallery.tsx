@@ -209,7 +209,7 @@ export function PhotoGallery({
                 <span className="absolute inset-0 bg-black/0 transition group-hover:bg-black/10" aria-hidden="true" />
               </button>
               <a
-                className="photo-download-link absolute top-2 right-2 z-10 flex size-9 items-center justify-center rounded-full bg-white/95 text-stone-800 shadow-md transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                className="photo-download-link absolute top-2 right-2 z-10 flex size-9 items-center justify-center rounded-full shadow-md transition focus:outline-none"
                 href={photo.downloadUrl}
                 download={photo.originalName}
                 aria-label={`Descargar foto ${photo.originalName}`}
@@ -283,29 +283,29 @@ export function PhotoGallery({
                 <p className="truncate text-sm font-semibold">{selectedPhoto.originalName}</p>
                 {manager && <p className="mt-1 text-xs text-white/60">{selectedPhoto.hidden ? "Oculta para invitados" : "Visible para invitados"}{manager.coverPhotoId === selectedPhoto.id ? " · Portada" : ""}</p>}
               </div>
-              <a
-                className="flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-stone-900 transition hover:bg-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                href={selectedPhoto.downloadUrl}
-                download={selectedPhoto.originalName}
-              ><Icon name="download" size={15} />Descargar foto</a>
-              {manager && (
-                <div className="flex flex-wrap gap-2">
+              <div className="photo-viewer-controls">
+                <a
+                  className="photo-viewer-action photo-viewer-action--download"
+                  href={selectedPhoto.downloadUrl}
+                  download={selectedPhoto.originalName}
+                ><Icon name="download" size={15} />Descargar foto</a>
+                {manager && <>
                   {manager.coverPhotoId !== selectedPhoto.id && (
-                    <button className="rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-stone-900 transition hover:bg-stone-200" type="button" onClick={() => void runPhotoAction(() => manager.onSetCover(selectedPhoto.id))}>Usar como portada</button>
+                    <button className="photo-viewer-action photo-viewer-action--cover" type="button" onClick={() => void runPhotoAction(() => manager.onSetCover(selectedPhoto.id))}>Usar como portada</button>
                   )}
-                  <button className="rounded-full bg-white/15 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/25" type="button" onClick={() => void runPhotoAction(() => manager.onSetHidden(selectedPhoto.id, !selectedPhoto.hidden))}>
+                  <button className="photo-viewer-action photo-viewer-action--visibility" type="button" onClick={() => void runPhotoAction(() => manager.onSetHidden(selectedPhoto.id, !selectedPhoto.hidden))}>
                     {selectedPhoto.hidden ? "Mostrar" : "Ocultar"}
                   </button>
                   <button
-                    className="rounded-full bg-rose-500/20 px-3.5 py-2 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/35"
+                    className="photo-viewer-action photo-viewer-action--delete"
                     type="button"
                     onClick={() => void runPhotoAction(() => {
                       if (!window.confirm("¿Borrar esta foto del álbum?")) return Promise.resolve();
                       return manager.onDelete(selectedPhoto.id);
                     })}
                   >Borrar</button>
-                </div>
-              )}
+                </>}
+              </div>
             </div>
           </div>
         </div>
