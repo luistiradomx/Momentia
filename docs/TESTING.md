@@ -25,7 +25,7 @@
 2. Aplicar migraciones y generar el cliente Prisma.
 3. Iniciar API y web; entrar como organizador.
 4. Crear/abrir un evento, emitir el QR y escanearlo desde otro navegador/dispositivo.
-5. Confirmar entrada anónima, cámara, selección de fotos, galería común y el corte en 30 para una sesión.
+5. Confirmar entrada anónima, cámara, selección de fotos, galería común y el corte en 30 para una sesión. Abrir también la app desde un origen temporal que no esté en CORS de R2 y comprobar que el reintento por la API completa la carga.
 6. Probar cargas paralelas para esa misma cookie, recargar la galería, luego probar el panel con una foto del organizador.
 7. Rotar y revocar el QR; revisar que el enlace antiguo deje de funcionar y que el QR nuevo permita reingresar.
 8. Configurar una invitación de boda, modificar una familia y enviar un RSVP; verificar que los datos y el QR familiar permanezcan separados de las fotos.

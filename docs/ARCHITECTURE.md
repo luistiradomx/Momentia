@@ -11,7 +11,7 @@ prisma/         Esquema PostgreSQL y migraciones
 Cloudflare R2   Bucket privado para los originales
 ```
 
-La API conserva la autorización, el límite de cargas y los cambios de estado. El navegador transfiere fotos directamente a R2 con URLs firmadas de corta duración; la API valida el objeto antes de publicarlo en la galería.
+La API conserva la autorización, el límite de cargas y los cambios de estado. El navegador intenta transferir fotos directamente a R2 con URLs firmadas de corta duración; si falla por CORS (por ejemplo, al abrir la app por un túnel temporal), reintenta por una ruta del mismo origen que valida la sesión y retransfiere el archivo a R2. La API inspecciona el objeto antes de publicarlo en la galería.
 
 ## Reglas de producto
 
@@ -43,7 +43,7 @@ La API conserva la autorización, el límite de cargas y los cambios de estado. 
 2. Al abrir el enlace antes de la fecha del evento, la API responde con estado bloqueado y el día en que abrirá; no crea una sesión. Desde las 00:00 de ese día en `America/Mexico_City`, la API reutiliza una sesión anónima válida de ese navegador o crea un registro genérico de cuota y una cookie por evento.
 3. Las rutas de galería y carga exigen esa cookie y verifican que el evento siga activo y el QR no haya sido revocado.
 4. Para una carga, la API valida JPEG, PNG o WebP, tamaño y número de archivos, luego incrementa `reservedPhotoCount` con un `UPDATE ... WHERE ... RETURNING` en una transacción. Reserva + aceptadas nunca pasan de 30 para esa sesión.
-5. Tras la carga a R2, la API valida tamaño, MIME y firma binaria, cambia `RESERVED` a `READY` y mueve el contador de reservado a aceptado de forma idempotente. Cancelaciones y vencimientos liberan lugares.
+5. Tras la carga directa o por la ruta de reintento a R2, la API valida tamaño, MIME y firma binaria, cambia `RESERVED` a `READY` y mueve el contador de reservado a aceptado de forma idempotente. Cancelaciones y vencimientos liberan lugares.
 6. Si una foto participante se elimina, se elimina el objeto de R2 y se libera una unidad de esa sesión. Las fotos del organizador no afectan la cuota.
 
 Esta cuota no intenta identificar personas. Un invitado que use otro navegador o borre sus cookies puede iniciar otra sesión; endurecerlo más requeriría identificar o rastrear dispositivos, algo que el producto evita deliberadamente. El límite de backend sí es estricto dentro de cada sesión, incluso con cargas concurrentes.
@@ -52,7 +52,7 @@ Esta cuota no intenta identificar personas. Un invitado que use otro navegador o
 
 - Organizador: `POST/GET/PATCH/DELETE /api/events` y rutas de administración de fotos bajo `/api/events/:eventId/photos`.
 - QR compartido: `POST /api/event-access/:token`.
-- Participantes: `GET /api/events/:eventId/visitor/photos`, `GET .../quota`, `POST .../uploads`, `POST .../:photoId/complete` y `POST .../:photoId/cancel`.
+- Participantes: `GET /api/events/:eventId/visitor/photos`, `GET .../quota`, `POST .../uploads`, `PUT .../:photoId/content` (reintento de mismo origen), `POST .../:photoId/complete` y `POST .../:photoId/cancel`.
 - QR del evento: `POST`, `GET`, `PUT` y `DELETE /api/events/:eventId/gallery-link` crean/renuevan, vuelven a mostrar, recuperan una vez un token anterior conocido o revocan el enlace. La invitación familiar también ofrece `GET` y `PUT .../groups/:groupId/link` para volver a mostrar o recuperar su enlace vigente.
 - Invitación de boda: configuración y familias bajo `/api/events/:eventId/wedding-invitation`; página pública y RSVP bajo `/api/wedding-invitations/:token`.
 - Exportación: `GET /api/events/:eventId/photos/export` transmite un ZIP64 privado autenticado por la sesión del organizador.

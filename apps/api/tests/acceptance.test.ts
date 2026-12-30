@@ -23,6 +23,10 @@ class MemoryPhotoStorage implements PhotoStorage {
     return `https://storage.test/${encodeURIComponent(objectKey)}`;
   }
 
+  async putObject(objectKey: string, contentType: string, body: Uint8Array): Promise<void> {
+    this.objects.set(objectKey, { body: new Uint8Array(body), contentType });
+  }
+
   async createReadUrl(objectKey: string): Promise<string> {
     return `https://storage.test/read/${encodeURIComponent(objectKey)}?signed=1`;
   }

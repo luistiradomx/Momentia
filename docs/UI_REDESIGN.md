@@ -18,7 +18,7 @@
 - `event-photos.ts`: `GET /api/events/:eventId/cover` entrega una redirección temporal a la portada firmada. Comprueba pertenencia, estado de foto y fecha de apertura. El organizador tampoco recibe la portada antes de la fecha del evento.
 - `app.ts`: las rutas públicas de fotos por QR se montan antes del router protegido de organización. Así la comprobación de sesión del organizador no intercepta solicitudes de invitados.
 - `acceptance.test.ts`: los flujos antiguos de sesión individual fueron alineados al QR único por evento; el test de carga comprueba las reservas simultáneas, el visor y la URL firmada de portada.
-- La navegación lateral solo muestra Eventos porque es la única sección superior disponible. Las tarjetas se mantienen compactas; al abrir Álbum/QR o Invitación, la administración aparece en un panel ancho fuera de la tarjeta. Archivar vive en el menú contextual; el producto todavía no tiene una lista de archivo.
+- La navegación lateral solo muestra Eventos porque es la única sección superior disponible. Al abrir un evento se ocultan los demás y aparece una acción para volver a todos; Álbum/QR e Invitación se administran en un panel ancho fuera de la tarjeta. Archivar vive en el menú contextual; el producto todavía no tiene una lista de archivo.
 - No se añadieron campos, contadores ni estadísticas que no devuelva la API.
 
 ## Responsive

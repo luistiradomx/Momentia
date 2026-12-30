@@ -69,6 +69,10 @@ export function createApp(
 
   app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
     if (response.headersSent) return;
+    if (error && typeof error === "object" && "status" in error && error.status === 413) {
+      response.status(413).json({ error: "PHOTO_TOO_LARGE" });
+      return;
+    }
     if (error instanceof SyntaxError) {
       response.status(400).json({ error: "INVALID_JSON" });
       return;

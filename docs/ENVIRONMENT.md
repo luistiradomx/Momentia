@@ -32,7 +32,7 @@ Los QR de evento y páginas familiares activos creados antes de esta mejora solo
 
 ## CORS del bucket R2
 
-Para cargas desde el navegador, configura el bucket privado para aceptar solicitudes `PUT` desde cada origen que abras en el navegador, incluida `APP_ORIGIN` y cualquier origen local adicional, y la cabecera `Content-Type`. No habilites orígenes comodín. La API no necesita que el bucket sea público.
+Para que la carga directa desde el navegador funcione, configura el bucket privado para aceptar solicitudes `PUT` desde `APP_ORIGIN` y cualquier origen local que uses, con la cabecera `Content-Type`. Si el origen de un túnel temporal no está en CORS de R2, la app reintenta la carga por una ruta del mismo origen y el servidor la envía a R2. No habilites orígenes comodín. La API no necesita que el bucket sea público.
 
 ## Desarrollo local
 

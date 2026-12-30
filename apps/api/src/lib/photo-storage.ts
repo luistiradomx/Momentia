@@ -15,6 +15,7 @@ export type PhotoInspection = {
 
 export interface PhotoStorage {
   createUploadUrl(objectKey: string, contentType: string, sizeBytes: number, expiresInSeconds: number): Promise<string>;
+  putObject(objectKey: string, contentType: string, body: Uint8Array): Promise<void>;
   createReadUrl(objectKey: string, expiresInSeconds: number): Promise<string>;
   getObjectStream(objectKey: string): Promise<AsyncIterable<Uint8Array>>;
   inspectObject(objectKey: string): Promise<PhotoInspection>;
@@ -63,6 +64,16 @@ export class R2PhotoStorage implements PhotoStorage {
       }),
       { expiresIn: expiresInSeconds },
     );
+  }
+
+  async putObject(objectKey: string, contentType: string, body: Uint8Array): Promise<void> {
+    await this.client.send(new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: objectKey,
+      Body: body,
+      ContentType: contentType,
+      ContentLength: body.byteLength,
+    }));
   }
 
   createReadUrl(objectKey: string, expiresInSeconds: number): Promise<string> {

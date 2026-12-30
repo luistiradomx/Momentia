@@ -323,6 +323,20 @@ export default function App() {
     window.location.assign(`/api/events/${encodeURIComponent(eventId)}/photos/export`);
   }
 
+  const focusedEventId = galleryEventId ?? weddingEventId ?? editingId;
+  const focusedEvent = events.find((item) => item.id === focusedEventId) ?? null;
+  const displayedEvents = focusedEvent ? [focusedEvent] : events;
+
+  function returnToEvents() {
+    setGalleryEventId(null);
+    setWeddingEventId(null);
+    setEditingId(null);
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }
+
   function toggleWeddingManager(eventId: string) {
     const isOpen = weddingEventId === eventId;
     setWeddingEventId(isOpen ? null : eventId);
@@ -441,16 +455,16 @@ export default function App() {
         <header className="mobile-topbar"><a className="brand-wordmark" href="/">Momentia<span>.</span></a><button className="mobile-logout" type="button" onClick={logout} disabled={busy} aria-label="Cerrar sesión"><Icon name="logout" size={18} /></button></header>
         <div className="dashboard-content">
           <section className="page-heading">
-            <div><p className="eyebrow">Tu espacio</p><h1>Tus eventos</h1><p className="page-subtitle">Cada momento merece ser recordado.</p></div>
-            <button className="button-primary new-event-button" type="button" aria-expanded={showNewEventForm} aria-controls={showNewEventForm ? "new-event-form" : undefined} onClick={() => setShowNewEventForm(!showNewEventForm)}><Icon name={showNewEventForm ? "close" : "plus"} size={17} />{showNewEventForm ? "Cerrar" : "Nuevo evento"}</button>
+            <div><p className="eyebrow">{focusedEvent ? "Evento seleccionado" : "Tu espacio"}</p><h1>{focusedEvent ? focusedEvent.name : "Tus eventos"}</h1><p className="page-subtitle">{focusedEvent ? "Administra el álbum y la invitación de este evento." : "Cada momento merece ser recordado."}</p></div>
+            {focusedEvent ? <button className="button-secondary focused-back-button" type="button" onClick={returnToEvents}><span aria-hidden="true">←</span>Todos los eventos</button> : <button className="button-primary new-event-button" type="button" aria-expanded={showNewEventForm} aria-controls={showNewEventForm ? "new-event-form" : undefined} onClick={() => setShowNewEventForm(!showNewEventForm)}><Icon name={showNewEventForm ? "close" : "plus"} size={17} />{showNewEventForm ? "Cerrar" : "Nuevo evento"}</button>}
           </section>
           {error && <p className="status-box status-error dashboard-notice" role="alert">{error}</p>}
           {notice && <p className="status-box status-success dashboard-notice" role="status">{notice}</p>}
           {showNewEventForm && <section id="new-event-form" className="surface-card new-event-form"><div className="section-title-row"><div><p className="eyebrow">Un nuevo recuerdo</p><h2>Crear evento</h2><p>Añade los datos principales; después podrás compartir su QR.</p></div></div><EventForm key={`new-${events.length}`} onSubmit={createEvent} submitLabel="Crear evento" onCancel={() => setShowNewEventForm(false)} /></section>}
           <section className="events-section" aria-labelledby="event-list-title">
-            <div className="events-section-heading"><div><h2 id="event-list-title">Tus álbumes</h2><p>{events.length} {events.length === 1 ? "evento" : "eventos"}</p></div></div>
-            {eventsLoadFailed ? <div className="events-error-state"><div className="empty-state-icon"><Icon name="image" size={20} /></div><h3>No pudimos cargar tus eventos</h3><p>Revisa tu conexión e inténtalo otra vez.</p><button className="button-secondary" type="button" onClick={() => void loadEvents().catch(() => undefined)}>Intentar de nuevo</button></div> : events.length === 0 ? <div className="empty-state"><div className="empty-state-icon"><Icon name="spark" size={21} /></div><h3>Aún no tienes eventos</h3><p>Crea tu primer álbum para reunir fotos y compartir un QR privado con tus invitados.</p>{!showNewEventForm && <button className="button-primary" type="button" onClick={() => setShowNewEventForm(true)}><Icon name="plus" size={17} />Crear mi primer evento</button>}</div> : <ul className={`event-grid ${events.length === 1 ? "single-event" : ""}`}>
-              {events.map((item) => <li key={item.id} className="event-grid-item"><article className="event-card">
+            <div className="events-section-heading"><div><h2 id="event-list-title">{focusedEvent ? "Evento abierto" : "Tus álbumes"}</h2><p>{focusedEvent ? formatDate(focusedEvent.eventDate) : `${events.length} ${events.length === 1 ? "evento" : "eventos"}`}</p></div></div>
+            {eventsLoadFailed ? <div className="events-error-state"><div className="empty-state-icon"><Icon name="image" size={20} /></div><h3>No pudimos cargar tus eventos</h3><p>Revisa tu conexión e inténtalo otra vez.</p><button className="button-secondary" type="button" onClick={() => void loadEvents().catch(() => undefined)}>Intentar de nuevo</button></div> : events.length === 0 ? <div className="empty-state"><div className="empty-state-icon"><Icon name="spark" size={21} /></div><h3>Aún no tienes eventos</h3><p>Crea tu primer álbum para reunir fotos y compartir un QR privado con tus invitados.</p>{!showNewEventForm && <button className="button-primary" type="button" onClick={() => setShowNewEventForm(true)}><Icon name="plus" size={17} />Crear mi primer evento</button>}</div> : <ul className={`event-grid ${displayedEvents.length === 1 ? "single-event" : ""}`}>
+              {displayedEvents.map((item) => <li key={item.id} className="event-grid-item"><article className="event-card">
                 {editingId === item.id ? <div className="event-edit-body"><div className="card-edit-heading"><div><p className="eyebrow">Datos del evento</p><h3>Editar evento</h3></div><button className="icon-button" type="button" onClick={() => setEditingId(null)} aria-label="Cerrar edición"><Icon name="close" /></button></div><EventForm key={item.id} initial={item} onSubmit={(input) => updateEvent(item.id, input)} onCancel={() => setEditingId(null)} submitLabel="Guardar cambios" /></div> : <>
                   <div className="event-cover"><EventCover event={item} /><span className={`event-status ${item.photoAccessOpen ? "is-open" : "is-locked"}`}><span className="status-dot" />{item.photoAccessOpen ? "Álbum abierto" : `Abre ${formatShortDate(item.eventDate)}`}</span><details className="event-menu"><summary aria-label={`Opciones de ${item.name}`}><Icon name="more" size={19} /></summary><div className="event-menu-popover"><button className="archive-action" type="button" onClick={() => void deleteEvent(item)}>Archivar evento</button></div></details></div>
                   <div className="event-card-body"><div className="event-date-line"><Icon name="calendar" size={15} /><span>{formatDate(item.eventDate)}</span></div><h3>{item.name}</h3><p className="card-qr-state"><Icon name="qr" size={15} />{item.galleryLinkActive ? "QR activo" : "Todavía sin QR"}</p><div className="event-card-actions"><button className={`card-action ${galleryEventId === item.id ? "selected" : ""}`} type="button" aria-pressed={galleryEventId === item.id} onClick={() => toggleEventGallery(item.id)}><Icon name="image" size={17} /><span>{galleryEventId === item.id ? "Cerrar álbum" : "Álbum y QR"}</span></button><button className={`card-action ${weddingEventId === item.id ? "selected" : ""}`} type="button" aria-pressed={weddingEventId === item.id} onClick={() => toggleWeddingManager(item.id)}><Icon name="users" size={17} /><span>{weddingEventId === item.id ? "Cerrar invitación" : "Invitación"}</span></button><button className="card-action" type="button" onClick={() => { setGalleryEventId(null); setWeddingEventId(null); setEditingId(item.id); }}><Icon name="edit" size={16} /><span>Editar</span></button></div></div>
@@ -468,7 +482,7 @@ export default function App() {
                       <button type="button" className={showingGallery ? "active" : ""} aria-pressed={showingGallery} onClick={() => { setGalleryEventId(activeEvent.id); setWeddingEventId(null); }}><Icon name="image" size={16} />Álbum y QR</button>
                       <button type="button" className={!showingGallery ? "active" : ""} aria-pressed={!showingGallery} onClick={() => { setWeddingEventId(activeEvent.id); setGalleryEventId(null); }}><Icon name="users" size={16} />Invitación</button>
                     </div>
-                    <button className="button-secondary workspace-close" type="button" onClick={() => { setGalleryEventId(null); setWeddingEventId(null); }}>Cerrar</button>
+                    <button className="button-secondary workspace-close" type="button" onClick={returnToEvents}>Volver a eventos</button>
                   </div>
                 </div>
                 {showingGallery ? <div className="workspace-body album-manager">
@@ -508,6 +522,28 @@ function PhotoUploader({ eventId, owner = false, onUploaded }: { eventId: string
     ? `/api/events/${encodeURIComponent(eventId)}/photos`
     : `/api/events/${encodeURIComponent(eventId)}/visitor/photos`;
 
+  async function putReservedPhoto(
+    upload: { id: string; uploadUrl: string; headers: Record<string, string> },
+    file: File,
+  ) {
+    try {
+      const direct = await fetch(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: file });
+      if (direct.ok) return;
+    } catch {
+      // R2 may reject the browser's preflight when this app uses a temporary tunnel origin.
+    }
+
+    const proxied = await fetch(`${endpoint}/${encodeURIComponent(upload.id)}/content`, {
+      method: "PUT",
+      headers: upload.headers,
+      body: file,
+    });
+    if (!proxied.ok) {
+      const payload = await proxied.json().catch(() => undefined);
+      throw new Error(payload?.error ?? "PHOTO_STORAGE_UNAVAILABLE");
+    }
+  }
+
   useEffect(() => {
     if (owner) return;
     let active = true;
@@ -537,8 +573,7 @@ function PhotoUploader({ eventId, owner = false, onUploaded }: { eventId: string
       });
       uploads = reservation.uploads;
       for (const [index, upload] of uploads.entries()) {
-        const result = await fetch(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: batch[index] });
-        if (!result.ok) throw new Error("PHOTO_STORAGE_UNAVAILABLE");
+        await putReservedPhoto(upload, batch[index]!);
         await apiRequest(`${endpoint}/${encodeURIComponent(upload.id)}/complete`, { method: "POST" });
         completed.add(upload.id);
         setStatus(`Foto ${index + 1} de ${uploads.length} guardada.`);

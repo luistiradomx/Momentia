@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
 import { requireVisitorSession } from "../middleware/require-visitor-session.js";
 import { createRateLimiter } from "../lib/rate-limit.js";
@@ -144,6 +144,36 @@ export function createPhotoRouter(prisma: PrismaClient, config: PhotoUploadConfi
       return response.status(503).json({ error: "PHOTO_STORAGE_UNAVAILABLE" });
     }
   });
+
+  // Same-origin upload fallback keeps mobile/tunnel uploads working when the
+  // temporary web origin is not present in the R2 bucket's CORS allowlist.
+  router.put(
+    "/:photoId/content",
+    reservationLimiter,
+    express.raw({ type: [...ALLOWED_PHOTO_TYPES], limit: config?.maxPhotoSizeBytes ?? 20 * 1024 * 1024 }),
+    async (request, response) => {
+      if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
+      const { guest, event } = response.locals.visitorAccess as { guest: { id: string }; event: { id: string } };
+      const photo = await prisma.photo.findFirst({
+        where: { id: request.params.photoId, eventId: event.id, guestId: guest.id, status: "RESERVED", deletedAt: null },
+        select: { id: true, objectKey: true, contentType: true, sizeBytes: true, reservationExpiresAt: true },
+      });
+      if (!photo) return response.status(404).json({ error: "PHOTO_NOT_FOUND" });
+      if (photo.reservationExpiresAt <= new Date()) return response.status(410).json({ error: "PHOTO_RESERVATION_EXPIRED" });
+
+      const contentType = request.get("content-type")?.split(";")[0]?.trim();
+      const body = request.body;
+      if (!Buffer.isBuffer(body) || contentType !== photo.contentType || body.byteLength !== photo.sizeBytes) {
+        return response.status(422).json({ error: "PHOTO_OBJECT_INVALID" });
+      }
+      try {
+        await config.storage.putObject(photo.objectKey, photo.contentType, body);
+      } catch {
+        return response.status(503).json({ error: "PHOTO_STORAGE_UNAVAILABLE" });
+      }
+      return response.status(204).end();
+    },
+  );
 
   router.post("/:photoId/complete", reservationLimiter, async (request, response) => {
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });

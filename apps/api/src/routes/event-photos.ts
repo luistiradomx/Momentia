@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { Router } from "express";
+import express, { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { listGalleryPhotos, parseGalleryQuery } from "../lib/gallery.js";
@@ -165,6 +165,40 @@ export function createEventPhotoRouter(prisma: PrismaClient, config: PhotoUpload
       return response.status(503).json({ error: "PHOTO_STORAGE_UNAVAILABLE" });
     }
   });
+
+  router.put(
+    "/:eventId/photos/:photoId/content",
+    ownerUploadLimiter,
+    express.raw({ type: [...ALLOWED_PHOTO_TYPES], limit: config?.maxPhotoSizeBytes ?? 20 * 1024 * 1024 }),
+    async (request, response) => {
+      if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
+      const ownerId = response.locals.organizer.id as string;
+      const photo = await prisma.photo.findFirst({
+        where: {
+          id: request.params.photoId,
+          eventId: request.params.eventId,
+          uploaderUserId: ownerId,
+          status: "RESERVED",
+          deletedAt: null,
+        },
+        select: { id: true, objectKey: true, contentType: true, sizeBytes: true, reservationExpiresAt: true },
+      });
+      if (!photo) return response.status(404).json({ error: "PHOTO_NOT_FOUND" });
+      if (photo.reservationExpiresAt <= new Date()) return response.status(410).json({ error: "PHOTO_RESERVATION_EXPIRED" });
+
+      const contentType = request.get("content-type")?.split(";")[0]?.trim();
+      const body = request.body;
+      if (!Buffer.isBuffer(body) || contentType !== photo.contentType || body.byteLength !== photo.sizeBytes) {
+        return response.status(422).json({ error: "PHOTO_OBJECT_INVALID" });
+      }
+      try {
+        await config.storage.putObject(photo.objectKey, photo.contentType, body);
+      } catch {
+        return response.status(503).json({ error: "PHOTO_STORAGE_UNAVAILABLE" });
+      }
+      return response.status(204).end();
+    },
+  );
 
   router.post("/:eventId/photos/:photoId/complete", ownerUploadLimiter, async (request, response) => {
     if (!config) return response.status(503).json({ error: "PHOTO_STORAGE_NOT_CONFIGURED" });
